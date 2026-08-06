@@ -646,6 +646,12 @@ function startEdit(chip, index, slotStart, slotEnd) {
   input.focus();
   input.select();
 
+  // 입력창에는 블록 전체의 코드가 채워져 나온다. 그래서 중간 박을 눌러도
+  // "블록 전체를 고치는 것"처럼 보인다 — 실제로는 이 박에서 갈라진다는 걸 알린다.
+  setText('fixStatus', splitting
+    ? `${fmtTime(from)}부터 갈라짐 — 앞 박은 ${esc(row.chord)} 그대로 둔다`
+    : `이 코드 전체(${fmtTime(from)}~${fmtTime(to)})를 바꾼다`);
+
   const cancel = () => {
     if (!nameEl.querySelector('input')) return;
     nameEl.innerHTML = restore;
