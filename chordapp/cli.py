@@ -437,7 +437,17 @@ def _lan_addresses() -> List[str]:
                 found.append(addr)
     except OSError:
         pass
-    return found
+    # Tailscale 주소(100.64~100.127.x)는 여기서 뺀다. 같은 와이파이 주소로
+    # 안내하면 헷갈린다 — 그건 따로 보여준다.
+    return [a for a in found if not _is_tailscale(a)]
+
+
+def _is_tailscale(addr: str) -> bool:
+    """100.64.0.0/10 (CGNAT 대역)에 드는가."""
+    parts = addr.split(".")
+    if len(parts) != 4 or not parts[0].isdigit() or not parts[1].isdigit():
+        return False
+    return int(parts[0]) == 100 and 64 <= int(parts[1]) <= 127
 
 
 def _tailscale_address() -> Optional[str]:
@@ -450,7 +460,20 @@ def _tailscale_address() -> Optional[str]:
     import shutil
     import subprocess
 
+    # PATH만 보면 안 된다. 방금 설치한 뒤에는 이미 열려 있는 터미널의 PATH에
+    # 반영이 안 돼서 못 찾는다 — 표준 설치 경로도 같이 뒤진다.
     exe = shutil.which("tailscale")
+    if not exe:
+        for candidate in (
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tailscale" / "tailscale.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Tailscale" / "tailscale.exe",
+            Path("/usr/bin/tailscale"),
+            Path("/usr/local/bin/tailscale"),
+            Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale"),
+        ):
+            if candidate.is_file():
+                exe = str(candidate)
+                break
     if not exe:
         return None
     try:

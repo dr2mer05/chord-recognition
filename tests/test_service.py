@@ -81,3 +81,39 @@ def test_local_database_lookup(tmp_path):
     assert [s.chord.name() for s in result.segments] == ["C", "Am", "F", "G"]
     assert result.duration == pytest.approx(8.0)
     assert result.segments[1].bar == 2
+
+
+def test_meter_changes_reshape_the_bar_grid(tmp_path):
+    """곡 중간 변박. 지정한 마디부터 다음 지정 전까지 적용된다.
+
+    <기다리다>는 36마디가 2/4이고 37마디부터 다시 4/4다. 곡 전체에 박수를
+    하나만 두면 그 뒤 마디 번호가 통째로 밀려서, 사용자가 아는 마디와
+    화면이 영영 안 맞는다.
+    """
+    from chordapp.models import AnalysisResult, ChordSegment
+    from chordapp.service.corrections import CorrectionStore
+    from chordapp.theory.chord import Chord
+    from chordapp.theory.key import Key
+
+    beats = [float(i) for i in range(24)]
+    def bars(changes):
+        result = AnalysisResult(
+            source="t", duration=24.0, tempo=60.0, key=Key.parse("C"), key_confidence=1.0,
+            segments=[ChordSegment(0.0, 24.0, Chord.parse("C"), 1.0, 1.0)],
+            beat_times=beats, downbeats=[0.0], beats_per_bar=4, meter_changes=changes,
+        )
+        return [(b["bar"], b["beats_per_bar"], b["start"]) for b in result.bars()]
+
+    assert bars({})[:4] == [(1, 4, 0.0), (2, 4, 4.0), (3, 4, 8.0), (4, 4, 12.0)]
+    # 3마디만 2/4 → 그 뒤 마디가 2박씩 당겨진다
+    assert bars({3: 2, 4: 4})[:5] == [
+        (1, 4, 0.0), (2, 4, 4.0), (3, 2, 8.0), (4, 4, 10.0), (5, 4, 14.0),
+    ]
+
+    store = CorrectionStore(tmp_path / "c.sqlite3")
+    store.record_source("test:meter")
+    store.set_meter_change("test:meter", 36, 2)
+    store.set_meter_change("test:meter", 37, 4)
+    assert store.meter_changes("test:meter") == {36: 2, 37: 4}
+    store.set_meter_change("test:meter", 36, None)      # 해제
+    assert store.meter_changes("test:meter") == {37: 4}

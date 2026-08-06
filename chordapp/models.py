@@ -72,6 +72,10 @@ class AnalysisResult:
     beat_times: List[float] = field(default_factory=list)
     downbeats: List[float] = field(default_factory=list)
     beats_per_bar: int = 4
+    # 마디별 박자표 변경. {마디번호: 박수}이고 **그 마디부터 다음 지정 전까지**
+    # 적용된다(악보의 박자표와 같은 규칙). 곡 중간에 한 마디만 2/4로 빠지는
+    # 경우가 실제로 있는데, 곡 전체에 값 하나만 두면 그 뒤 마디가 전부 밀린다.
+    meter_changes: Dict[int, int] = field(default_factory=dict)
     recognizers: List[str] = field(default_factory=list)
     origin: str = "audio"        # audio | database | cache
     cached: bool = False
@@ -114,6 +118,8 @@ class AnalysisResult:
             beat_times=data.get("beat_times", []),
             downbeats=data.get("downbeats", []),
             beats_per_bar=data.get("beats_per_bar", 4),
+            meter_changes={int(k): int(v)
+                           for k, v in (data.get("meter_changes") or {}).items()},
             recognizers=data.get("recognizers", []),
             origin=data.get("origin", "audio"),
             cached=data.get("cached", False),
@@ -138,7 +144,6 @@ class AnalysisResult:
             return []
         beat_starts, beat_ends, bar_ranges, has_pickup = grid
 
-        beats_per_bar = max(int(self.beats_per_bar), 1)
         flat = self.key.prefer_flat
         out: List[Dict[str, Any]] = []
 
@@ -146,7 +151,7 @@ class AnalysisResult:
         # 이걸 1마디로 세면 이후 마디 번호가 통째로 하나씩 밀려서, 사용자가
         # 아는 "전주 5마디"와 화면이 안 맞는다.
         first_number = 0 if has_pickup else 1
-        for index, (lo, hi) in enumerate(bar_ranges, start=first_number):
+        for index, (lo, hi, beats_per_bar) in enumerate(bar_ranges, start=first_number):
             # 마디가 덜 찼으면 빈 칸으로 메워 격자를 직사각형으로 유지한다.
             # 못갖춘마디는 뒤쪽 박이므로 앞을 비우고(악보와 같은 정렬), 곡 끝에서
             # 잘린 마디는 뒤를 비운다.
@@ -229,13 +234,22 @@ class AnalysisResult:
             first = 0
         has_pickup = first > 0
 
-        ranges: List[Tuple[int, int]] = []
+        # 마디마다 자기 박수를 들고 간다. 곡 중간에 박자가 바뀌면 그 뒤로
+        # 마디 경계가 통째로 달라지므로, 고정 보폭으로 자를 수 없다.
+        marks = sorted(self.meter_changes)
+        def meter_at(number: int) -> int:
+            applicable = [m for m in marks if m <= number]
+            return max(int(self.meter_changes[applicable[-1]]), 1) if applicable else bpb
+
+        ranges: List[Tuple[int, int, int]] = []
         if has_pickup:
-            ranges.append((0, first))
-        for lo in range(first, len(beats), bpb):
-            hi = min(lo + bpb, len(beats))
-            if hi > lo:
-                ranges.append((lo, hi))
+            ranges.append((0, first, meter_at(1)))
+        lo, number = first, 1
+        while lo < len(beats):
+            width = meter_at(number)
+            hi = min(lo + width, len(beats))
+            ranges.append((lo, hi, width))
+            lo, number = hi, number + 1
         return starts, ends, ranges, has_pickup
 
     def _synthetic_beats(self, bpb: int, end: float) -> np.ndarray:
@@ -275,6 +289,7 @@ class AnalysisResult:
             "key": self.key.name(),
             "key_confidence": round(self.key_confidence, 3),
             "beats_per_bar": self.beats_per_bar,
+            "meter_changes": {str(k): v for k, v in sorted(self.meter_changes.items())},
             "beat_times": [round(t, 3) for t in self.beat_times],
             "downbeats": [round(t, 3) for t in self.downbeats],
             "segments": [s.to_dict(flat) for s in self.segments],

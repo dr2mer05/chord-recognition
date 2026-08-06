@@ -349,6 +349,39 @@ def set_meter(req: MeterRequest) -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
+class MeterChangeRequest(BaseModel):
+    source_key: str
+    bar: int                               # 이 마디부터
+    beats_per_bar: Optional[int] = None    # None이면 지정 해제
+
+
+@app.post("/api/corrections/meter-change")
+def set_meter_change(req: MeterChangeRequest) -> JSONResponse:
+    """마디별 박자표. 지정한 마디부터 다음 지정 전까지 적용된다.
+
+    곡 중간에 한 마디만 2/4로 빠지는 곡이 있다. 곡 전체에 박수를 하나만 두면
+    그 뒤 마디 번호가 통째로 밀려서 사용자가 아는 마디와 화면이 안 맞는다.
+    """
+    if service.corrections.source(req.source_key) is None:
+        raise HTTPException(404, "등록되지 않은 곡")
+    try:
+        service.corrections.set_meter_change(req.source_key, req.bar, req.beats_per_bar)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return JSONResponse({
+        "ok": True,
+        "meter_changes": service.corrections.meter_changes(req.source_key),
+    })
+
+
+@app.delete("/api/corrections/meter-change")
+def clear_meter_changes(source_key: str = Query(...)) -> JSONResponse:
+    """이 곡의 마디별 박자표를 전부 지운다."""
+    return JSONResponse({
+        "ok": True, "removed": service.corrections.clear_meter_changes(source_key),
+    })
+
+
 @app.get("/api/corrections/sources")
 def correction_sources(verified_only: bool = False) -> JSONResponse:
     return JSONResponse({

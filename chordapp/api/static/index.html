@@ -75,7 +75,16 @@
     background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
     padding: 6px 9px 8px; position: relative; min-height: 62px;
   }
-  .measure .no { color: #5d6675; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .measure .no {
+    color: #5d6675; font-size: 10.5px; font-variant-numeric: tabular-nums;
+    cursor: pointer; display: inline-flex; gap: 4px; align-items: center;
+    border-radius: 4px; padding: 0 3px; margin: -1px 0 0 -3px;
+  }
+  .measure .no:hover { background: #262c38; color: var(--text); }
+  /* 박자표를 지정한 마디는 악보처럼 표시가 남는다 */
+  .measure .no b { color: var(--accent2); font-weight: 700; }
+  .meterPick { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; margin: 1px 0 3px; }
+  .meterPick button { padding: 1px 6px; font-size: 11px; min-width: 0; }
   /* 박마다 칸을 준다 — 코드가 몇 박째에 떨어지는지 보여야 읽을 수 있다 */
   .chips { display: grid; gap: 2px; align-items: stretch; }
   .chip {
@@ -527,6 +536,7 @@ function render(data, elapsed) {
   state.segments = data.segments;
   state.sourceKey = data.source_key || '';
   state.corrections = data.corrections || [];
+  state.meterChanges = data.meter_changes || {};
   state.tempo = data.tempo || 120;
   state.beatsPerBar = data.beats_per_bar || 4;
   state.meterOverride = data.meter_override || null;
@@ -594,7 +604,10 @@ function renderChart(rows, segments, bars) {
         <div class="bar"></div></div>`;
     }).join('');
     const cols = bar.beats_per_bar || bar.slots.length;
-    return `<div class="measure"><div class="no">${bar.bar}</div>
+    // 이 마디에서 박자표를 직접 지정했으면 악보처럼 표시를 남긴다
+    const marked = state.meterChanges[bar.bar] !== undefined ? `<b>${cols}/4</b>` : '';
+    return `<div class="measure"><div class="no" data-bar="${bar.bar}"
+        title="누르면 이 마디부터 박자표를 바꾼다">${bar.bar}${marked}</div>
       <div class="chips" style="grid-template-columns:repeat(${cols},1fr)">${chips}</div></div>`;
   }).join('');
 
@@ -613,8 +626,57 @@ function renderChart(rows, segments, bars) {
       startEdit(chip, i, +chip.dataset.start, +chip.dataset.end);
     };
   });
+  [...chart.querySelectorAll('.no')].forEach(el => {
+    el.onclick = () => openMeterPicker(el, +el.dataset.bar);
+  });
+
   fitChordNames();
   if (rows.length) selectChord(0);
+}
+
+/** 마디 번호를 누르면 이 마디부터의 박자표를 고른다 (악보의 박자표와 같은 규칙). */
+function openMeterPicker(anchor, bar) {
+  if (!state.sourceKey) return;
+  document.querySelectorAll('.meterPick').forEach(el => el.remove());
+
+  const current = state.meterChanges[bar];
+  const pick = document.createElement('div');
+  pick.className = 'meterPick';
+  pick.innerHTML = [2, 3, 4, 5, 6, 7]
+    .map(n => `<button data-n="${n}"${n === current ? ' class="on"' : ''}>${n}/4</button>`)
+    .join('') + (current !== undefined ? '<button data-n="">해제</button>' : '');
+  anchor.after(pick);
+
+  pick.querySelectorAll('button').forEach(btn => {
+    btn.onclick = async e => {
+      e.stopPropagation();
+      const raw = btn.dataset.n;
+      pick.querySelectorAll('button').forEach(b => b.disabled = true);
+      try {
+        await postJSON('/api/corrections/meter-change', {
+          source_key: state.sourceKey, bar,
+          beats_per_bar: raw === '' ? null : +raw,
+        });
+        setText('fixStatus', raw === ''
+          ? `${bar}마디 박자표 지정 해제`
+          : `${bar}마디부터 ${raw}/4 — 다음 지정 전까지 적용된다`);
+        await reloadAnalysis();
+      } catch (err) {
+        setText('fixStatus', esc(err.message), true);
+        pick.remove();
+      }
+    };
+  });
+
+  // 다른 곳을 누르면 닫는다
+  setTimeout(() => {
+    const close = e => {
+      if (pick.contains(e.target)) return;
+      pick.remove();
+      document.removeEventListener('click', close);
+    };
+    document.addEventListener('click', close);
+  }, 0);
 }
 
 /** 칸보다 긴 코드 이름을 줄여 넣는다.

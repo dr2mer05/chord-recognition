@@ -51,6 +51,12 @@ CREATE TABLE IF NOT EXISTS corrections (
     PRIMARY KEY (source_key, start)
 );
 CREATE INDEX IF NOT EXISTS idx_corr_source ON corrections(source_key);
+CREATE TABLE IF NOT EXISTS meter_changes (
+    source_key    TEXT NOT NULL,
+    bar           INTEGER NOT NULL,
+    beats_per_bar INTEGER NOT NULL,
+    PRIMARY KEY (source_key, bar)
+);
 """
 
 
@@ -171,6 +177,48 @@ class CorrectionStore:
                 " WHERE source_key = ?",
                 (bpb, offset, time.time(), source_key),
             )
+
+    def set_meter_change(
+        self, source_key: str, bar: int, beats_per_bar: Optional[int]
+    ) -> None:
+        """마디별 박자표. **그 마디부터 다음 지정 전까지** 적용된다.
+
+        곡 중간에 한 마디만 2/4로 빠지는 곡이 실제로 있다. 곡 전체에 박수를
+        하나만 두면 그 마디부터 이후 마디 번호가 통째로 밀려서, 사용자가 아는
+        마디 번호와 화면이 영영 안 맞는다.
+
+        beats_per_bar가 None이면 그 지점의 지정을 지운다(앞 지정을 이어받음).
+        """
+        if beats_per_bar is not None and not (1 <= int(beats_per_bar) <= 12):
+            raise ValueError(f"박자가 범위를 벗어남: {beats_per_bar}")
+        with self._connect() as con:
+            if beats_per_bar is None:
+                con.execute(
+                    "DELETE FROM meter_changes WHERE source_key = ? AND bar = ?",
+                    (source_key, int(bar)),
+                )
+            else:
+                con.execute(
+                    "INSERT OR REPLACE INTO meter_changes (source_key, bar, beats_per_bar)"
+                    " VALUES (?, ?, ?)",
+                    (source_key, int(bar), int(beats_per_bar)),
+                )
+            con.execute("UPDATE sources SET updated_at = ? WHERE source_key = ?",
+                        (time.time(), source_key))
+
+    def meter_changes(self, source_key: str) -> Dict[int, int]:
+        with self._connect() as con:
+            rows = con.execute(
+                "SELECT bar, beats_per_bar FROM meter_changes WHERE source_key = ?"
+                " ORDER BY bar", (source_key,),
+            ).fetchall()
+        return {int(r["bar"]): int(r["beats_per_bar"]) for r in rows}
+
+    def clear_meter_changes(self, source_key: str) -> int:
+        with self._connect() as con:
+            return con.execute(
+                "DELETE FROM meter_changes WHERE source_key = ?", (source_key,)
+            ).rowcount
 
     def beats_per_bar(self, source_key: str) -> Optional[int]:
         row = self.source(source_key)

@@ -62,12 +62,17 @@ class ChordService:
         if not result.source_key:
             return result
         fixes = self.corrections.corrections(result.source_key)
-        if not fixes:
+        meters = self.corrections.meter_changes(result.source_key)
+        if not fixes and not meters:
             return result
 
         merged = copy.copy(result)
-        merged.segments = apply_corrections(result.segments, fixes)
-        merged.corrected = len(fixes)
+        if fixes:
+            merged.segments = apply_corrections(result.segments, fixes)
+            merged.corrected = len(fixes)
+        # 마디별 박자표는 분석을 다시 돌리지 않는다. 비트는 그대로 두고 마디를
+        # 어떻게 묶느냐만 달라지므로, 격자를 만들 때 반영하면 된다.
+        merged.meter_changes = meters
         return merged
 
     # -- [B] 조회 ------------------------------------------------------
@@ -320,6 +325,9 @@ class ChordService:
         data["tempo_override"] = source.get("tempo") if source else None
         data["meter_override"] = source.get("beats_per_bar") if source else None
         data["downbeat_offset"] = int(source.get("downbeat_offset") or 0) if source else 0
+        data["meter_changes"] = {
+            str(bar): bpb for bar, bpb in sorted(shown.meter_changes.items())
+        }
         data["corrections"] = [c.to_dict() for c in
                                self.corrections.corrections(shown.source_key)] if shown.source_key else []
         return data
