@@ -411,13 +411,55 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lan_addresses() -> List[str]:
+    """이 PC가 같은 공유기 안에서 갖는 IPv4 주소들.
+
+    UDP 소켓을 '연결'만 하면(패킷은 안 나간다) 커널이 기본 경로에 쓰는 주소를
+    알려준다. hostname 조회는 VPN·가상 어댑터 주소까지 섞여 나와서 어느 게
+    공유기 쪽인지 알 수 없다.
+    """
+    import socket
+
+    found: List[str] = []
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("8.8.8.8", 80))
+        found.append(probe.getsockname()[0])
+    except OSError:
+        pass
+    finally:
+        probe.close()
+
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addr = info[4][0]
+            if addr not in found and not addr.startswith("127."):
+                found.append(addr)
+    except OSError:
+        pass
+    return found
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
     except ImportError:
         print("uvicorn이 필요하다: pip install 'uvicorn[standard]' fastapi python-multipart")
         return 1
-    uvicorn.run("chordapp.api.server:app", host=args.host, port=args.port, reload=args.reload)
+
+    host = "0.0.0.0" if args.lan else args.host
+    if args.lan:
+        # uvicorn은 바인딩 주소(0.0.0.0)를 그대로 찍는데, 그건 태블릿에서 칠 수
+        # 없는 주소다. 실제로 입력할 주소를 보여준다.
+        print("\n같은 와이파이에 있는 기기에서 아래 주소로 접속:")
+        for addr in _lan_addresses() or ["<이 PC의 IP를 확인할 수 없다>"]:
+            print(f"  http://{addr}:{args.port}")
+        print("\n안 열리면 윈도우 방화벽에서 포트를 열어야 한다. 관리자 PowerShell에서:")
+        print(f'  New-NetFirewallRule -DisplayName "chordapp" -Direction Inbound '
+              f'-Protocol TCP -LocalPort {args.port} -Action Allow -Profile Private')
+        print("\n인증이 없는 서버다. 신뢰하는 사설망에서만 쓸 것.\n")
+
+    uvicorn.run("chordapp.api.server:app", host=host, port=args.port, reload=args.reload)
     return 0
 
 
@@ -508,6 +550,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--reload", action="store_true")
+    p.add_argument("--lan", action="store_true",
+                   help="같은 와이파이의 태블릿·폰에서 접속 (0.0.0.0 바인딩)")
     p.set_defaults(func=cmd_serve)
 
     return parser
