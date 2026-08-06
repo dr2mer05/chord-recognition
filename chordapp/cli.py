@@ -440,6 +440,31 @@ def _lan_addresses() -> List[str]:
     return found
 
 
+def _tailscale_address() -> Optional[str]:
+    """Tailscale 주소(100.64.0.0/10).
+
+    같은 공유기에 없는 기기 — 멀리 있는 태블릿, 핸드폰 핫스팟에 붙은 기기 —
+    는 LAN 주소로 못 붙는다. Tailscale이 깔려 있으면 그쪽 주소를 써야 한다.
+    LAN 주소와 달리 네트워크가 바뀌어도 그대로다.
+    """
+    import shutil
+    import subprocess
+
+    exe = shutil.which("tailscale")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True,
+                             timeout=5, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.stdout.splitlines():
+        addr = line.strip()
+        if addr:
+            return addr
+    return None
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -449,15 +474,28 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     host = "0.0.0.0" if args.lan else args.host
     if args.lan:
-        # uvicorn은 바인딩 주소(0.0.0.0)를 그대로 찍는데, 그건 태블릿에서 칠 수
+        # uvicorn은 바인딩 주소(0.0.0.0)를 그대로 찍는데, 그건 다른 기기에서 칠 수
         # 없는 주소다. 실제로 입력할 주소를 보여준다.
-        print("\n같은 와이파이에 있는 기기에서 아래 주소로 접속:")
+        ts = _tailscale_address()
+        if ts:
+            print(f"\n어디서든 (Tailscale):  http://{ts}:{args.port}")
+            print("  → 이 주소는 네트워크가 바뀌어도 그대로다. 멀리 있는 기기는 이걸 쓴다.")
+
+        print("\n같은 와이파이에 있는 기기:")
         for addr in _lan_addresses() or ["<이 PC의 IP를 확인할 수 없다>"]:
             print(f"  http://{addr}:{args.port}")
+        print("  → 공유기가 주소를 다시 나눠주면 바뀐다.")
+
         print("\n안 열리면 윈도우 방화벽에서 포트를 열어야 한다. 관리자 PowerShell에서:")
+        remote = "100.64.0.0/10" if ts else "LocalSubnet"
         print(f'  New-NetFirewallRule -DisplayName "chordapp" -Direction Inbound '
-              f'-Protocol TCP -LocalPort {args.port} -Action Allow -Profile Private')
-        print("\n인증이 없는 서버다. 신뢰하는 사설망에서만 쓸 것.\n")
+              f'-Protocol TCP -LocalPort {args.port} -Action Allow -Profile Any '
+              f'-RemoteAddress {remote}')
+        if ts:
+            print("  (같은 와이파이 접속도 함께 쓰려면 -RemoteAddress "
+                  "100.64.0.0/10,LocalSubnet)")
+
+        print("\n인증이 없는 서버다. 본인 기기만 닿는 망에서만 쓸 것.\n")
 
     uvicorn.run("chordapp.api.server:app", host=host, port=args.port, reload=args.reload)
     return 0

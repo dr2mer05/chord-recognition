@@ -206,6 +206,57 @@ def test_editing_a_middle_slot_splits_the_segment():
     ]
 
 
+def test_four_chords_fit_in_one_bar():
+    """4/4 한 마디의 네 박에 각각 다른 코드를 넣을 수 있어야 한다.
+
+    한때 교정된 조각을 이후 교정이 못 건드리게 막아놨었다. 그래서 2박을 고치면
+    그 교정이 마디 끝까지 덮어버려 3·4박은 눌러도 아무 일이 없었다. 사용자
+    눈에는 "앞 박과 한 블럭이라 분리가 안 된다"로 보인다.
+    """
+    from chordapp.service.corrections import Correction, apply_corrections
+
+    bar = [ChordSegment(0.0, 4.0, Chord.parse("Am"), 1.0, 1.0)]   # 한 마디 = 한 코드
+    # 사용자가 2박 → 3박 → 4박 순서로 고친다. 그때마다 교정 범위는 그 시점의
+    # 구간 끝까지다 (화면이 넘기는 segment_end).
+    fixes = [
+        Correction(1.0, 4.0, "F",  created_at=100.0),
+        Correction(2.0, 4.0, "C",  created_at=200.0),
+        Correction(3.0, 4.0, "G",  created_at=300.0),
+    ]
+    out = apply_corrections(bar, fixes)
+    assert [(s.start, s.end, s.chord.name()) for s in out] == [
+        (0.0, 1.0, "Am"), (1.0, 2.0, "F"), (2.0, 3.0, "C"), (3.0, 4.0, "G"),
+    ]
+
+
+def test_later_correction_wins_over_earlier_overlap():
+    """겹치는 교정은 나중에 만든 쪽이 이긴다 — 방금 한 수정이 막히면 안 된다."""
+    from chordapp.service.corrections import Correction, apply_corrections
+
+    bar = [ChordSegment(0.0, 4.0, Chord.parse("Am"), 1.0, 1.0)]
+    out = apply_corrections(bar, [
+        Correction(0.0, 4.0, "F", created_at=100.0),   # 마디 전체를 F로
+        Correction(2.0, 4.0, "C", created_at=200.0),   # 뒤에 절반만 C로 덮어쓰기
+    ])
+    assert [(s.start, s.end, s.chord.name()) for s in out] == [
+        (0.0, 2.0, "F"), (2.0, 4.0, "C"),
+    ]
+
+
+def test_correction_order_follows_creation_not_position():
+    """뒤쪽 박을 먼저 고치고 앞쪽 박을 나중에 고쳐도 둘 다 남는다."""
+    from chordapp.service.corrections import Correction, apply_corrections
+
+    bar = [ChordSegment(0.0, 4.0, Chord.parse("Am"), 1.0, 1.0)]
+    out = apply_corrections(bar, [
+        Correction(2.0, 4.0, "C", created_at=300.0),   # 3박을 먼저 고쳤고
+        Correction(1.0, 2.0, "F", created_at=400.0),   # 2박을 나중에 고쳤다
+    ])
+    assert [(s.start, s.end, s.chord.name()) for s in out] == [
+        (0.0, 1.0, "Am"), (1.0, 2.0, "F"), (2.0, 4.0, "C"),
+    ]
+
+
 # --- 평가 코드 자체 ---------------------------------------------------
 
 def test_evaluate_perfect_match():

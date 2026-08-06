@@ -60,6 +60,9 @@ class Correction:
     end: float
     chord: str
     original: str = ""
+    # 만든 시각. 겹치는 교정은 **나중에 만든 쪽이 이긴다** — 사용자가 방금 한
+    # 수정이 예전 수정에 막히면 안 된다. 이 값이 적용 순서를 정한다.
+    created_at: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -205,18 +208,19 @@ class CorrectionStore:
         self, source_key: str, start: float, end: float, chord: str, original: str = ""
     ) -> Correction:
         Chord.parse(chord)   # 저장 전에 파싱되는지 확인 (쓰레기 유입 차단)
+        now = time.time()
         with self._connect() as con:
             con.execute(
                 "INSERT OR REPLACE INTO corrections"
                 " (source_key, start, end, chord, original, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
-                (source_key, float(start), float(end), chord, original, time.time()),
+                (source_key, float(start), float(end), chord, original, now),
             )
             con.execute(
                 "UPDATE sources SET updated_at = ? WHERE source_key = ?",
-                (time.time(), source_key),
+                (now, source_key),
             )
-        return Correction(float(start), float(end), chord, original)
+        return Correction(float(start), float(end), chord, original, now)
 
     def remove(self, source_key: str, start: float, tolerance: float = 1e-3) -> int:
         with self._connect() as con:
@@ -233,13 +237,18 @@ class CorrectionStore:
             ).rowcount
 
     def corrections(self, source_key: str) -> List[Correction]:
+        # **만든 순서대로** 돌려준다. start 순으로 주면 겹칠 때 앞쪽 교정이
+        # 이겨서, 마디 2박을 고친 뒤 3박을 고치려 해도 먹히지 않는다.
         with self._connect() as con:
             rows = con.execute(
-                "SELECT start, end, chord, original FROM corrections"
-                " WHERE source_key = ? ORDER BY start",
+                "SELECT start, end, chord, original, created_at FROM corrections"
+                " WHERE source_key = ? ORDER BY created_at, start",
                 (source_key,),
             ).fetchall()
-        return [Correction(r["start"], r["end"], r["chord"], r["original"]) for r in rows]
+        return [
+            Correction(r["start"], r["end"], r["chord"], r["original"], r["created_at"])
+            for r in rows
+        ]
 
     def stats(self) -> Dict[str, Any]:
         with self._connect() as con:
@@ -261,26 +270,34 @@ def apply_corrections(
     """원본 구간 위에 교정을 레이어로 얹는다. 원본은 건드리지 않는다.
 
     교정 구간이 원본 구간 경계와 안 맞아도 되도록, 겹치는 구간을 잘라서 덮는다.
+
+    교정끼리 겹치면 **나중에 만든 쪽이 이긴다.** 한때 이미 교정된 조각은
+    건너뛰게 해놨었는데, 그러면 한 마디의 2박을 고친 교정이 마디 끝까지 덮은
+    뒤로 3·4박을 영영 고칠 수 없었다. 4/4 한 마디에 코드 네 개를 넣으려면
+    나중 교정이 앞 교정을 잘라내고 들어갈 수 있어야 한다.
     """
     if not corrections:
         return list(segments)
 
+    # 만든 순서대로. 이 순서가 곧 우선순위다(뒤에 오는 것이 앞을 덮는다).
+    ordered = sorted(corrections, key=lambda c: (c.created_at, c.start))
+
     result: List[ChordSegment] = []
     for seg in segments:
         pieces = [(seg.start, seg.end, seg.chord, False)]
-        for fix in corrections:
+        for fix in ordered:
             next_pieces = []
             for start, end, chord, corrected in pieces:
-                if corrected or fix.end <= start + 1e-6 or fix.start >= end - 1e-6:
+                if fix.end <= start + 1e-6 or fix.start >= end - 1e-6:
                     next_pieces.append((start, end, chord, corrected))
                     continue
-                if start < fix.start - 1e-6:            # 교정 앞부분은 원본 유지
-                    next_pieces.append((start, fix.start, chord, False))
-                overlap_end = min(end, fix.end)
-                next_pieces.append((max(start, fix.start), overlap_end,
+                # 겹치지 않는 앞뒤는 원래 상태(교정 여부 포함)를 그대로 유지한다
+                if start < fix.start - 1e-6:
+                    next_pieces.append((start, fix.start, chord, corrected))
+                next_pieces.append((max(start, fix.start), min(end, fix.end),
                                     Chord.parse(fix.chord), True))
-                if end > fix.end + 1e-6:                # 교정 뒷부분도 원본 유지
-                    next_pieces.append((fix.end, end, chord, False))
+                if end > fix.end + 1e-6:
+                    next_pieces.append((fix.end, end, chord, corrected))
             pieces = next_pieces
 
         for start, end, chord, corrected in pieces:
