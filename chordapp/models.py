@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -133,7 +133,11 @@ class AnalysisResult:
         if not self.segments:
             return []
 
-        boundaries, has_pickup = self._bar_boundaries()
+        grid = self._beat_grid()
+        if grid is None:
+            return []
+        beat_starts, beat_ends, bar_ranges, has_pickup = grid
+
         beats_per_bar = max(int(self.beats_per_bar), 1)
         flat = self.key.prefer_flat
         out: List[Dict[str, Any]] = []
@@ -142,82 +146,122 @@ class AnalysisResult:
         # 이걸 1마디로 세면 이후 마디 번호가 통째로 하나씩 밀려서, 사용자가
         # 아는 "전주 5마디"와 화면이 안 맞는다.
         first_number = 0 if has_pickup else 1
-        for index, (bar_start, bar_end) in enumerate(
-            zip(boundaries, boundaries[1:]), start=first_number
-        ):
-            beat_len = (bar_end - bar_start) / beats_per_bar
-            if beat_len <= 0:
-                continue
-
-            slots: List[Dict[str, Any]] = []
+        for index, (lo, hi) in enumerate(bar_ranges, start=first_number):
+            # 마디가 덜 찼으면 빈 칸으로 메워 격자를 직사각형으로 유지한다.
+            # 못갖춘마디는 뒤쪽 박이므로 앞을 비우고(악보와 같은 정렬), 곡 끝에서
+            # 잘린 마디는 뒤를 비운다.
+            missing = beats_per_bar - (hi - lo)
+            lead = missing if (index == first_number and has_pickup) else 0
+            slots: List[Dict[str, Any]] = [
+                {"beat": b + 1, "chord": None, "index": None} for b in range(lead)
+            ]
             previous: Optional[int] = None
-            for beat in range(beats_per_bar):
-                # 박의 중앙을 보는 게 경계 오차에 강하다
-                moment = bar_start + (beat + 0.5) * beat_len
-                seg_index = self._segment_at(moment)
+
+            for position, beat_index in enumerate(range(lo, hi), start=lead):
+                # numpy 스칼라를 그대로 담으면 JSON 직렬화에서 터진다
+                start = float(beat_starts[beat_index])
+                end = float(beat_ends[beat_index])
+                seg_index = self._segment_at((start + end) / 2)
                 if seg_index is None:
-                    slots.append({"beat": beat + 1, "chord": None, "index": None})
+                    slots.append({"beat": position + 1, "chord": None, "index": None,
+                                  "start": round(start, 3), "end": round(end, 3)})
                     continue
 
                 seg = self.segments[seg_index]
                 is_new = seg_index != previous
                 previous = seg_index
                 slots.append({
-                    "beat": beat + 1,
+                    "beat": position + 1,
                     "index": seg_index,          # segments/analysis 배열과 연결하는 키
                     # chord가 None이면 앞 박에서 이어지는 칸 (화면에서 '/')
                     "chord": seg.chord.name(flat) if is_new else None,
                     "roman": self.key.roman(seg.chord) if is_new else None,
                     "grade": seg.grade,
                     # 이 마디보다 앞에서 시작한 코드인지
-                    "held": is_new and seg.start < bar_start - 1e-6,
-                    # 이 칸 자체의 시간 범위. 칸 단위로 코드를 고칠 때 쓴다 —
-                    # 한 코드로 묶인 구간을 이 박에서 갈라낼 수 있어야 한다.
-                    "start": round(bar_start + beat * beat_len, 3),
-                    "end": round(bar_start + (beat + 1) * beat_len, 3),
+                    "held": bool(is_new and seg.start < start - 1e-6),
+                    # 칸의 시간 범위 = **실제 비트 경계**. 이걸 마디 길이의 균등
+                    # 분할로 계산하면 안 된다 — 첫 마디를 0까지 당기면 그 마디만
+                    # 길어져서 칸이 실제 박에서 밀리고, 그 자리에서 코드를 나누면
+                    # 경계가 박에 안 맞는 곳에 생긴다.
+                    "start": round(start, 3),
+                    "end": round(end, 3),
                     # 이 칸에 새 코드를 넣으면 원래 코드가 끝나던 데까지 적용된다
                     "segment_end": round(seg.end, 3),
                 })
 
+            while len(slots) < beats_per_bar:
+                slots.append({"beat": len(slots) + 1, "chord": None, "index": None})
+
             if any(slot["index"] is not None for slot in slots):
                 out.append({
                     "bar": index,
-                    "start": round(bar_start, 3),
-                    "end": round(bar_end, 3),
+                    "start": round(float(beat_starts[lo]), 3),
+                    "end": round(float(beat_ends[hi - 1]), 3),
                     "beats_per_bar": beats_per_bar,
                     "slots": slots,
                 })
         return out
+
+    def _beat_grid(self):
+        """비트 경계와 마디별 비트 인덱스 범위.
+
+        마디를 시간으로 균등 분할하지 않고 **검출된 비트 위에서** 만든다.
+        분할 방식은 마디 길이가 조금만 달라져도 칸이 박에서 밀린다.
+        """
+        bpb = max(int(self.beats_per_bar), 1)
+        end = max(self.duration, self.segments[-1].end if self.segments else 0.0)
+
+        beats = np.asarray(self.beat_times, dtype=float)
+        if beats.size < 2:
+            beats = self._synthetic_beats(bpb, end)
+        if beats.size < 2:
+            return None
+
+        # 각 비트의 [시작, 끝). 첫 비트는 곡 시작까지 앞으로 늘려 도입부를 덮는다.
+        starts = beats.copy()
+        starts[0] = min(starts[0], 0.0)
+        ends = np.append(beats[1:], max(end, beats[-1] + float(np.median(np.diff(beats)))))
+
+        # 다운비트를 비트 인덱스로
+        if self.downbeats:
+            first = int(np.argmin(np.abs(beats - self.downbeats[0])))
+        else:
+            first = 0
+        has_pickup = first > 0
+
+        ranges: List[Tuple[int, int]] = []
+        if has_pickup:
+            ranges.append((0, first))
+        for lo in range(first, len(beats), bpb):
+            hi = min(lo + bpb, len(beats))
+            if hi > lo:
+                ranges.append((lo, hi))
+        return starts, ends, ranges, has_pickup
+
+    def _synthetic_beats(self, bpb: int, end: float) -> np.ndarray:
+        """비트 목록이 없을 때 쓰는 균등 격자.
+
+        DB에서 온 결과나 손으로 만든 결과에는 비트 시각이 없다. 이때만 마디를
+        균등 분할한다 — 검출된 비트가 있으면 **절대** 이 경로로 오면 안 된다.
+        """
+        if len(self.downbeats) >= 2:
+            step = (self.downbeats[1] - self.downbeats[0]) / bpb
+            first = self.downbeats[0]
+        elif self.tempo > 0:
+            step = 60.0 / self.tempo
+            first = self.downbeats[0] if self.downbeats else 0.0
+        else:
+            return np.empty(0)
+        if step <= 0 or end <= first:
+            return np.empty(0)
+        count = int(np.ceil((end - first) / step)) + 1
+        return first + step * np.arange(count)
 
     def _segment_at(self, moment: float) -> Optional[int]:
         for i, seg in enumerate(self.segments):
             if seg.start - 1e-6 <= moment < seg.end + 1e-6:
                 return i
         return None
-
-    def _bar_boundaries(self) -> "tuple[List[float], bool]":
-        """마디 경계 시각과 못갖춘마디 여부."""
-        end = max(self.duration, self.segments[-1].end if self.segments else 0.0)
-        if len(self.downbeats) >= 2:
-            bounds = list(self.downbeats)
-            spacing = bounds[1] - bounds[0]
-            # 첫 다운비트 앞이 한 마디의 1/4을 넘으면 진짜 못갖춘마디로 보고 한 칸을 준다.
-            # 그보다 짧으면 그냥 비트 검출 오차이므로 첫 마디를 0까지 당긴다
-            # (안 그러면 23ms짜리 가짜 마디가 생긴다).
-            has_pickup = bounds[0] > spacing * 0.25
-            if has_pickup:
-                bounds.insert(0, 0.0)
-            else:
-                bounds[0] = 0.0
-            while bounds[-1] < end - spacing * 0.5:
-                bounds.append(bounds[-1] + spacing)
-            if bounds[-1] < end:
-                bounds.append(end)
-            return bounds, has_pickup
-
-        bar_len = (60.0 / max(self.tempo, 1e-6)) * max(self.beats_per_bar, 1)
-        count = max(int(np.ceil(end / bar_len)), 1) if bar_len > 0 else 1
-        return [i * bar_len for i in range(count + 1)], False
 
     def to_dict(self) -> Dict[str, Any]:
         flat = self.key.prefer_flat

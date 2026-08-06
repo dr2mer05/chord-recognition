@@ -158,6 +158,42 @@ def test_bar_slots_show_where_a_chord_lands():
     assert [s["segment_end"] for s in slots] == [2.0, 2.0, 4.0, 4.0]
 
 
+def test_bar_slots_land_on_real_beats():
+    """칸 경계는 검출된 비트여야 한다. 마디 길이를 균등 분할하면 안 된다.
+
+    첫 마디를 곡 시작까지 당기면 그 마디만 길어진다. 그 길이를 4등분하면
+    칸이 실제 박에서 밀리고, 코드가 시작하는 시각이 앞 칸 안쪽에 들어간다.
+    그러면 그 칸을 눌러도 교정 범위가 코드 시작보다 앞서서 **분리가 아니라
+    교체**가 된다 — 사용자가 "한 블럭이라 분리가 안 된다"고 본 증상이다.
+    """
+    from chordapp.models import AnalysisResult
+    from chordapp.theory.key import Key
+
+    # 첫 비트가 0.7초, 이후 0.87초 간격 (실제 <기다리다> 격자)
+    beats = [0.7 + 0.87 * i for i in range(12)]
+    result = AnalysisResult(
+        source="t", duration=beats[-1] + 0.87, tempo=69.0,
+        key=Key.parse("C"), key_confidence=1.0,
+        segments=[
+            ChordSegment(0.0, beats[2], Chord.parse("Fmaj7"), 1.0, 1.0),
+            ChordSegment(beats[2], beats[4], Chord.parse("G6"), 1.0, 1.0),
+            ChordSegment(beats[4], beats[8], Chord.parse("Em7"), 1.0, 1.0),
+        ],
+        beat_times=beats, downbeats=[beats[0], beats[4], beats[8]],
+        beats_per_bar=4,
+    )
+    bars = result.bars()
+
+    # 모든 칸 경계가 비트 위에 있어야 한다 (첫 칸만 곡 시작까지 앞으로 늘어남)
+    starts = [s["start"] for bar in bars for s in bar["slots"]]
+    assert starts[0] == 0.0
+    for value in starts[1:]:
+        assert min(abs(value - b) for b in beats) < 1e-3, f"{value}는 비트가 아니다"
+
+    # 코드가 바뀌는 시각이 칸 시작과 정확히 맞아야 분리 지점이 생긴다
+    assert round(beats[2], 3) in starts
+
+
 def test_editing_a_middle_slot_splits_the_segment():
     """한 코드로 묶인 구간을 중간 박에서 갈라낼 수 있어야 한다."""
     from chordapp.service.corrections import Correction, apply_corrections
