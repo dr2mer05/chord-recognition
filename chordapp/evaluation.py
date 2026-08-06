@@ -61,7 +61,15 @@ def _match(reference: Optional[Chord], estimate: Optional[Chord], level: str) ->
     if level == "triad":
         return simplify_to_triad(reference) == simplify_to_triad(estimate)
     if level == "seventh":
+        # MIREX의 sevenths 어휘는 3화음+7음까지다. 텐션은 여기서 안 본다 —
+        # 그건 아래 tension 수준이 따로 잰다.
         return reference.root == estimate.root and reference.quality == estimate.quality
+    if level == "tension":
+        # b9·#11 같은 텐션까지 정확히 맞았는가. 사용자가 정답에 텐션을 적어
+        # 넣기 시작하면 이 숫자가 인식기의 진짜 한계를 보여준다.
+        return (reference.root == estimate.root
+                and reference.quality == estimate.quality
+                and reference.tensions == estimate.tensions)
     raise ValueError(f"알 수 없는 비교 수준: {level}")
 
 
@@ -88,7 +96,7 @@ def evaluate(
     estimate: Sequence[Interval],
     name: str = "",
     hop: float = 0.02,
-    levels: Sequence[str] = ("root", "triad", "seventh"),
+    levels: Sequence[str] = ("root", "triad", "seventh", "tension"),
 ) -> EvalReport:
     """프레임 샘플링 기반 WCSR. hop 간격으로 찍어 일치 비율을 잰다."""
     if not reference:

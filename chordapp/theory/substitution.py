@@ -96,7 +96,7 @@ BASE_SCORES: Dict[str, float] = {
 # --------------------------------------------------------------------------
 
 def _chord_tone(chord: Chord, degree_index: int) -> Optional[int]:
-    intervals = QUALITY_INTERVALS[chord.quality]
+    intervals = chord.intervals()
     if degree_index >= len(intervals):
         return None
     return (chord.root + intervals[degree_index]) % 12
@@ -622,7 +622,8 @@ def suggest(
         if sub.chord == chord and sub.kind == REPLACE:
             continue
         sub.score = _score(sub, ctx, prior)
-        dedup_key = (sub.chord.root, sub.chord.quality, sub.chord.bass, sub.kind)
+        dedup_key = (sub.chord.root, sub.chord.quality, sub.chord.tensions,
+                     sub.chord.bass, sub.kind)
         best = scored.get(dedup_key)
         if best is None or sub.score > best.score:
             if best is not None:

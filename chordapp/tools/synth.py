@@ -112,7 +112,7 @@ def _voice_chord(chord: Chord) -> Tuple[int, List[int]]:
     """근음(베이스 옥타브)과 상성부 보이싱을 MIDI 번호로."""
     bass_midi = 36 + (chord.bass if chord.bass is not None else chord.root)
     upper: List[int] = []
-    for i, semitone in enumerate(QUALITY_INTERVALS[chord.quality]):
+    for i, semitone in enumerate(chord.intervals()):
         pc = (chord.root + semitone) % 12
         midi = 60 + pc
         if upper and midi <= upper[-1]:

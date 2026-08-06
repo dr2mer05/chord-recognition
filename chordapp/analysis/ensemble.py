@@ -40,7 +40,7 @@ def vote(
             chord = pred.chords[i]
             conf = float(pred.confidence[i]) if len(pred.confidence) > i else 0.5
             w = pred.weight * (0.4 + 0.6 * conf)
-            tally[(chord.root, chord.quality)] += w
+            tally[(chord.root, chord.quality, chord.tensions)] += w
             total += w
 
         # 조성 문맥 제약: 조성 안에 완전히 들어오는 후보에 가산점
@@ -58,7 +58,7 @@ def vote(
             np.mean([
                 float(p.confidence[i]) if len(p.confidence) > i else 0.5
                 for p in usable
-                if (p.chords[i].root, p.chords[i].quality) == best[0]
+                if (p.chords[i].root, p.chords[i].quality, p.chords[i].tensions) == best[0]
             ] or [0.3])
         )
 

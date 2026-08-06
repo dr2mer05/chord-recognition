@@ -37,7 +37,7 @@ def test_name_roundtrip(text):
     ("B:hdim7", "Bm7b5"),
     ("C:maj6", "C6"),
     ("E:sus4", "Esus4"),
-    ("C:maj(9)", "C"),          # 괄호 추가음은 축약형으로 근사
+    ("C:maj(9)", "Cadd9"),      # 괄호 안 추가음도 텐션으로 살린다
     ("C:maj/3", "C/E"),         # 베이스가 근음 기준 음정으로 온다
     ("C:maj/5", "C/G"),
     ("A:min7/b7", "Am7/G"),
@@ -143,7 +143,8 @@ def test_suggest_returns_ranked_unique_candidates():
     assert subs
     assert all(0.0 <= s.score <= 100.0 for s in subs)
     assert subs == sorted(subs, key=lambda s: (-s.score, s.chord.root))
-    keys = [(s.chord.root, s.chord.quality, s.chord.bass, s.kind) for s in subs]
+    keys = [(s.chord.root, s.chord.quality, s.chord.tensions, s.chord.bass, s.kind)
+            for s in subs]
     assert len(keys) == len(set(keys))
     assert all(s.reason and s.label for s in subs)
 

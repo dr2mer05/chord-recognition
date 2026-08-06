@@ -141,9 +141,9 @@ class Key:
             suffix = "+"
         elif tq == "dom":
             suffix = "7"
-        elif chord.quality in ("maj7", "maj9", "maj13"):
+        elif chord.quality == "maj7":
             suffix = "maj7"
-        elif chord.quality in ("min7", "min9", "min11"):
+        elif chord.quality == "min7":
             suffix = "7"
         elif chord.quality in ("sus2", "sus4"):
             suffix = chord.quality
