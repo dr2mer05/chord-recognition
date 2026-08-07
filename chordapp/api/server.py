@@ -93,12 +93,35 @@ def health() -> dict:
     }
 
 
+def _build_id() -> str:
+    """지금 떠 있는 화면이 언제 것인지.
+
+    태블릿에서만 쓰는 사용자는 "내가 보는 게 최신인가"를 확인할 방법이 없다.
+    git 커밋과 화면 파일 수정 시각을 같이 보여준다.
+    """
+    import subprocess
+    from datetime import datetime
+
+    stamp = datetime.fromtimestamp(
+        (STATIC_DIR / "index.html").stat().st_mtime
+    ).strftime("%m/%d %H:%M")
+    try:
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=BASE_DIR, capture_output=True, text=True, timeout=3,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        sha = ""
+    return f"{stamp} {sha}".strip()
+
+
 def _capabilities() -> dict:
     """프론트엔드가 어떤 입력 경로가 살아 있는지 알아야 안내 문구를 낼 수 있다."""
     from ..config import ENV_FILENAME, PROJECT_ROOT
 
     provider = service.audio_provider
     return {
+        "build": _build_id(),
         "youtube_search": bool(getattr(service.search_backend, "available", False)),
         "youtube_audio": bool(getattr(provider, "enabled", False)),
         "youtube_audio_reason": "" if getattr(provider, "enabled", False)
