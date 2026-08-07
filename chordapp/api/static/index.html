@@ -85,6 +85,16 @@
   .measure .no b { color: var(--accent2); font-weight: 700; }
   .meterPick { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; margin: 1px 0 3px; }
   .meterPick button { padding: 1px 6px; font-size: 11px; min-width: 0; }
+  .meterPick select { padding: 1px 4px; font-size: 11px; }
+  .meterPick .sep { width: 100%; height: 0; }
+  .meterPick span { color: var(--dim); font-size: 11px; }
+  /* 잇단음표 칸 — 위쪽에 묶음선을 그어 일반 박과 구별한다 */
+  .chip.tup { border-top: 1px solid var(--accent2); border-radius: 2px 2px 5px 5px; }
+  /* 칸 하나에 코드가 둘 이상인데 하나만 보이는 상태. 조용히 버리면 안 된다. */
+  .chip.crowded::after {
+    content: "⋯"; position: absolute; top: -2px; right: 2px;
+    color: var(--warn); font-size: 12px; line-height: 1;
+  }
   /* 박마다 칸을 준다 — 코드가 몇 박째에 떨어지는지 보여야 읽을 수 있다 */
   .chips { display: grid; gap: 2px; align-items: stretch; }
   .chip {
@@ -122,6 +132,18 @@
   /* 확신도 3단계. 실제 녹음은 대부분 mid 이하로 나오므로 이진 표시로는 정보가 안 된다. */
   .chip.mid .name::after { content: "·"; color: var(--dim); font-size: 12px; vertical-align: super; }
   .chip.low .name::after { content: "?"; color: var(--warn); font-size: 11px; vertical-align: super; }
+
+  /* 저장소 — 분석을 마친 곡 목록 */
+  .lib { display: grid; gap: 8px; }
+  .libItem {
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .libItem .t { font-weight: 600; font-size: 13.5px; flex: 1 1 240px; min-width: 0; }
+  .libItem .facts { color: var(--dim); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .libItem .facts b { color: var(--accent2); font-weight: 600; }
+  .libEmpty { color: var(--dim); font-size: 12.5px; }
 
   .subs { display: grid; gap: 8px; }
   .sub { background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--accent2); border-radius: 6px; padding: 10px 12px; }
@@ -177,6 +199,7 @@
     <button id="tab-yt" class="on">유튜브</button>
     <button id="tab-prog">코드 직접 입력</button>
     <button id="tab-file">로컬 파일</button>
+    <button id="tab-lib">저장소</button>
   </div>
 
   <!-- 유튜브 -->
@@ -209,6 +232,20 @@
   </section>
 
   <!-- 코드 직접 입력 -->
+  <!-- 저장소: 한 번 분석한 곡은 다시 받지 않고 캐시에서 바로 연다 -->
+  <section id="view-lib" class="hidden">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2 style="margin:0;font-size:14px">저장소</h2>
+          <span class="hint" id="libStats">분석을 마친 곡</span>
+        </div>
+        <button id="libReload">새로고침</button>
+      </div>
+      <div class="lib" id="libList" style="margin-top:12px"></div>
+    </div>
+  </section>
+
   <section id="view-prog" class="hidden">
     <div class="panel">
       <div class="row">
@@ -352,13 +389,73 @@ const state = {
 };
 
 /* ---------- 탭 ---------- */
-const TABS = { 'tab-yt': 'view-yt', 'tab-prog': 'view-prog', 'tab-file': 'view-file' };
+const TABS = { 'tab-yt': 'view-yt', 'tab-prog': 'view-prog',
+               'tab-file': 'view-file', 'tab-lib': 'view-lib' };
 Object.keys(TABS).forEach(t => $(t).onclick = () => {
   Object.entries(TABS).forEach(([btn, view]) => {
     $(btn).classList.toggle('on', btn === t);
     $(view).classList.toggle('hidden', btn !== t);
   });
+  if (t === 'tab-lib') loadLibrary();
 });
+
+/* ---------- 저장소 ---------- */
+
+/** 분석을 마친 곡 목록. 다시 열면 캐시에서 나오므로 음원을 새로 받지 않는다. */
+async function loadLibrary() {
+  const list = $('libList');
+  list.innerHTML = '<span class="libEmpty"><span class="spin"></span> 불러오는 중…</span>';
+  let data;
+  try {
+    data = await (await fetch('/api/corrections/sources')).json();
+  } catch (e) {
+    list.innerHTML = `<span class="libEmpty">목록을 불러오지 못했습니다: ${esc(e.message)}</span>`;
+    return;
+  }
+
+  const rows = data.sources || [];
+  const st = data.stats || {};
+  setText('libStats', rows.length
+    ? `${st.songs || rows.length}곡 · 교정 ${st.corrections || 0}건`
+    : '아직 분석한 곡이 없습니다');
+
+  if (!rows.length) {
+    list.innerHTML = '<span class="libEmpty">유튜브 탭에서 곡을 분석하면 여기에 쌓입니다.</span>';
+    return;
+  }
+
+  list.innerHTML = rows.map((r, i) => {
+    // source_key는 "youtube:<id>" 또는 "file:<해시>". 유튜브만 다시 열 수 있다 —
+    // 로컬 파일은 원본이 사용자 컴퓨터에 있어서 서버가 다시 만들 수 없다.
+    const isYt = (r.source_key || '').startsWith('youtube:');
+    const facts = [
+      r.duration ? fmtTime(r.duration) : null,
+      r.corrections ? `교정 <b>${r.corrections}</b>` : null,
+      r.meter_changes ? `변박 <b>${r.meter_changes}</b>` : null,
+      r.tuplets ? `잇단음표 <b>${r.tuplets}</b>` : null,
+      r.verified ? '<b>검수 완료</b>' : null,
+      r.updated_at ? new Date(r.updated_at * 1000).toLocaleDateString('ko-KR') : null,
+    ].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+
+    return `<div class="libItem">
+      <div class="t">${esc(r.label || r.source_key)}</div>
+      <div class="facts">${facts}</div>
+      <button data-i="${i}"${isYt ? '' : ' disabled title="로컬 파일은 파일을 다시 선택해야 합니다"'}>열기</button>
+    </div>`;
+  }).join('');
+
+  [...list.querySelectorAll('button[data-i]')].forEach(btn => {
+    btn.onclick = () => {
+      const row = rows[+btn.dataset.i];
+      const id = row.source_key.slice('youtube:'.length);
+      $('url').value = `https://www.youtube.com/watch?v=${id}`;
+      $('tab-yt').click();
+      analyzeYouTube();
+    };
+  });
+}
+
+$('libReload').onclick = loadLibrary;
 
 /* ---------- 기능 가용성 ---------- */
 fetch('/api/capabilities').then(r => r.json()).then(c => {
@@ -537,6 +634,7 @@ function render(data, elapsed) {
   state.sourceKey = data.source_key || '';
   state.corrections = data.corrections || [];
   state.meterChanges = data.meter_changes || {};
+  state.tuplets = data.tuplets || [];
   state.tempo = data.tempo || 120;
   state.beatsPerBar = data.beats_per_bar || 4;
   state.meterOverride = data.meter_override || null;
@@ -592,26 +690,37 @@ function renderChart(rows, segments, bars) {
       const title = seg ? `확신도 ${Math.min(seg.confidence, seg.agreement).toFixed(2)} · ${fmtTime(seg.start)}` : '';
       // 칸마다 자기 시간 범위를 들고 있어야 이 박에서 코드를 갈라낼 수 있다
       const span = `data-i="${s.index}" data-start="${s.start}" data-end="${s.segment_end}"`;
+      // 칸 하나에 코드가 둘 이상이면 화면이 하나만 고른다. 조용히 버리지 않고 알린다.
+      const cls = (s.tuplet ? ' tup' : '') + (s.hidden ? ' crowded' : '');
+      const hint = s.hidden
+        ? ` · 이 칸에 표시 못 한 코드 ${s.hidden}개 — 마디 번호에서 잇단음표를 지정하세요`
+        : '';
       if (s.chord === null) {   // 앞 박에서 이어지는 칸
-        return `<div class="chip cont" ${span} title="${esc(title)} · 클릭하면 이 박부터 코드를 나눌 수 있다">
+        return `<div class="chip cont${cls}" ${span} title="${esc(title + hint)} · 클릭하면 이 박부터 코드를 나눌 수 있다">
           <div class="name">/</div><div class="bar"></div></div>`;
       }
       const grade = s.grade && s.grade !== 'high' ? ' ' + s.grade : '';
       const held = s.held ? ' held' : '';
-      return `<div class="chip${grade}${held}" ${span} title="${esc(title)}">
+      return `<div class="chip${grade}${held}${cls}" ${span} title="${esc(title + hint)}">
         <div class="name">${esc(s.chord)}</div>
         <div class="roman">${esc(s.roman || '')}</div>
         <div class="bar"></div></div>`;
     }).join('');
-    const cols = bar.beats_per_bar || bar.slots.length;
+    // 칸 너비는 균등하지 않다 — 잇단음표 칸은 일반 박보다 좁다.
+    // 3연음이 두 박을 차지하면 3fr 3fr 2fr 2fr 2fr (합 12 = 4박 x 3)이 된다.
+    const cols = bar.slots.map(s => `${s.weight || 1}fr`).join(' ');
     // 이 마디에서 박자표를 직접 지정했으면 악보처럼 표시를 남긴다
-    const marked = state.meterChanges[bar.bar] !== undefined ? `<b>${cols}/4</b>` : '';
+    // 뱃지에는 박 수를 쓴다. cols는 CSS 너비 문자열이라 여기 쓰면 "1fr 1fr/4"가 된다.
+    const marked = state.meterChanges[bar.bar] !== undefined
+      ? `<b>${bar.beats_per_bar}/4</b>` : '';
     return `<div class="measure"><div class="no" data-bar="${bar.bar}"
         title="누르면 이 마디부터 박자표를 바꾼다">${bar.bar}${marked}</div>
-      <div class="chips" style="grid-template-columns:repeat(${cols},1fr)">${chips}</div></div>`;
+      <div class="chips" style="grid-template-columns:${cols}">${chips}</div></div>`;
   }).join('');
 
   // 구간별 칸 목록을 미리 만들어 둔다 (매 프레임 DOM을 훑지 않기 위해)
+  state.barBeats = {};
+  measures.forEach(b => { state.barBeats[b.bar] = b.beats_per_bar || b.slots.length; });
   state.chipsBySegment = {};
   state.activeSegment = -1;
   [...chart.querySelectorAll('.chip')].forEach(chip => {
@@ -642,16 +751,54 @@ function openMeterPicker(anchor, bar) {
   const current = state.meterChanges[bar];
   const pick = document.createElement('div');
   pick.className = 'meterPick';
-  pick.innerHTML = [2, 3, 4, 5, 6, 7]
-    .map(n => `<button data-n="${n}"${n === current ? ' class="on"' : ''}>${n}/4</button>`)
-    .join('') + (current !== undefined ? '<button data-n="">해제</button>' : '');
+  const beats = state.barBeats[bar] || 4;
+  const opts = (n, sel) => Array.from({length: n}, (_, i) =>
+    `<option value="${i + 1}"${i + 1 === sel ? ' selected' : ''}>${i + 1}</option>`).join('');
+  const tup = (state.tuplets || []).find(t => t[0] === bar);
+
+  pick.innerHTML =
+    [2, 3, 4, 5, 6, 7]
+      .map(n => `<button data-n="${n}"${n === current ? ' class="on"' : ''}>${n}/4</button>`)
+      .join('') + (current !== undefined ? '<button data-n="">해제</button>' : '') +
+    '<div class="sep"></div>' +
+    `<span>잇단음표</span>
+     <select id="tupBeat">${opts(beats, tup ? tup[1] : 1)}</select><span>박부터</span>
+     <select id="tupSpan">${opts(beats, tup ? tup[2] : 1)}</select><span>박을</span>
+     <select id="tupParts">${[2,3,4,5,6,7].map(n =>
+       `<option value="${n}"${tup && n === tup[3] ? ' selected' : ''}>${n}</option>`).join('')}</select><span>등분</span>
+     <button id="tupApply">적용</button>` +
+    (tup ? '<button id="tupClear">해제</button>' : '');
   anchor.after(pick);
 
-  pick.querySelectorAll('button').forEach(btn => {
+  const sendTuplet = async (parts) => {
+    try {
+      await postJSON('/api/corrections/tuplet', {
+        source_key: state.sourceKey, bar,
+        beat: +pick.querySelector('#tupBeat').value,
+        span: +pick.querySelector('#tupSpan').value,
+        parts,
+      });
+      setText('fixStatus', parts === null
+        ? `${bar}마디 잇단음표 해제`
+        : `${bar}마디 ${pick.querySelector('#tupBeat').value}박부터 ` +
+          `${pick.querySelector('#tupSpan').value}박을 ${parts}등분`);
+      await reloadAnalysis();
+    } catch (err) { setText('fixStatus', esc(err.message), true); pick.remove(); }
+  };
+  pick.querySelector('#tupApply').onclick = e => {
+    e.stopPropagation();
+    sendTuplet(+pick.querySelector('#tupParts').value);
+  };
+  if (pick.querySelector('#tupClear')) {
+    pick.querySelector('#tupClear').onclick = e => { e.stopPropagation(); sendTuplet(null); };
+  }
+  pick.querySelectorAll('select').forEach(el => el.onclick = e => e.stopPropagation());
+
+  pick.querySelectorAll('button[data-n]').forEach(btn => {
     btn.onclick = async e => {
       e.stopPropagation();
       const raw = btn.dataset.n;
-      pick.querySelectorAll('button').forEach(b => b.disabled = true);
+      pick.querySelectorAll('button[data-n]').forEach(b => b.disabled = true);
       try {
         await postJSON('/api/corrections/meter-change', {
           source_key: state.sourceKey, bar,

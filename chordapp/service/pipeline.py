@@ -63,7 +63,8 @@ class ChordService:
             return result
         fixes = self.corrections.corrections(result.source_key)
         meters = self.corrections.meter_changes(result.source_key)
-        if not fixes and not meters:
+        tuplets = self.corrections.tuplets(result.source_key)
+        if not fixes and not meters and not tuplets:
             return result
 
         merged = copy.copy(result)
@@ -73,6 +74,7 @@ class ChordService:
         # 마디별 박자표는 분석을 다시 돌리지 않는다. 비트는 그대로 두고 마디를
         # 어떻게 묶느냐만 달라지므로, 격자를 만들 때 반영하면 된다.
         merged.meter_changes = meters
+        merged.tuplets = tuplets
         return merged
 
     # -- [B] 조회 ------------------------------------------------------
@@ -328,6 +330,7 @@ class ChordService:
         data["meter_changes"] = {
             str(bar): bpb for bar, bpb in sorted(shown.meter_changes.items())
         }
+        data["tuplets"] = [list(t) for t in sorted(shown.tuplets)]
         data["corrections"] = [c.to_dict() for c in
                                self.corrections.corrections(shown.source_key)] if shown.source_key else []
         return data

@@ -382,6 +382,39 @@ def clear_meter_changes(source_key: str = Query(...)) -> JSONResponse:
     })
 
 
+class TupletRequest(BaseModel):
+    source_key: str
+    bar: int
+    beat: int                       # 마디 안에서 몇 박째부터
+    span: Optional[int] = 1         # 몇 박을 묶을지
+    parts: Optional[int] = None     # 몇 등분할지. None이면 해제
+
+
+@app.post("/api/corrections/tuplet")
+def set_tuplet(req: TupletRequest) -> JSONResponse:
+    """잇단음표. 박 단위 격자로는 한 박 안쪽에 코드 경계를 만들 수 없다.
+
+    저장(초 단위)은 원래부터 가능했지만 화면이 박 중점 하나로 코드를 골라서,
+    박 사이에 낀 코드가 조용히 사라졌다.
+    """
+    if service.corrections.source(req.source_key) is None:
+        raise HTTPException(404, "등록되지 않은 곡")
+    try:
+        service.corrections.set_tuplet(
+            req.source_key, req.bar, req.beat, req.span, req.parts
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return JSONResponse({"ok": True, "tuplets": service.corrections.tuplets(req.source_key)})
+
+
+@app.delete("/api/corrections/tuplet")
+def clear_tuplets(source_key: str = Query(...)) -> JSONResponse:
+    return JSONResponse({
+        "ok": True, "removed": service.corrections.clear_tuplets(source_key),
+    })
+
+
 @app.get("/api/corrections/sources")
 def correction_sources(verified_only: bool = False) -> JSONResponse:
     return JSONResponse({

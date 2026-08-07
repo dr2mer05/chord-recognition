@@ -51,6 +51,14 @@ CREATE TABLE IF NOT EXISTS corrections (
     PRIMARY KEY (source_key, start)
 );
 CREATE INDEX IF NOT EXISTS idx_corr_source ON corrections(source_key);
+CREATE TABLE IF NOT EXISTS tuplets (
+    source_key TEXT NOT NULL,
+    bar        INTEGER NOT NULL,
+    beat       INTEGER NOT NULL,
+    span       INTEGER NOT NULL,
+    parts      INTEGER NOT NULL,
+    PRIMARY KEY (source_key, bar, beat)
+);
 CREATE TABLE IF NOT EXISTS meter_changes (
     source_key    TEXT NOT NULL,
     bar           INTEGER NOT NULL,
@@ -206,6 +214,49 @@ class CorrectionStore:
             con.execute("UPDATE sources SET updated_at = ? WHERE source_key = ?",
                         (time.time(), source_key))
 
+    def set_tuplet(
+        self, source_key: str, bar: int, beat: int,
+        span: Optional[int] = None, parts: Optional[int] = None,
+    ) -> None:
+        """잇단음표. `bar`마디 `beat`박부터 `span`박을 `parts`등분한다.
+
+        parts가 None이면 그 지점의 지정을 지운다.
+        """
+        if parts is not None:
+            if not (2 <= int(parts) <= 12):
+                raise ValueError(f"등분 수가 범위를 벗어남: {parts}")
+            if not (1 <= int(span or 1) <= 12):
+                raise ValueError(f"묶을 박 수가 범위를 벗어남: {span}")
+        with self._connect() as con:
+            if parts is None:
+                con.execute(
+                    "DELETE FROM tuplets WHERE source_key = ? AND bar = ? AND beat = ?",
+                    (source_key, int(bar), int(beat)),
+                )
+            else:
+                con.execute(
+                    "INSERT OR REPLACE INTO tuplets (source_key, bar, beat, span, parts)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (source_key, int(bar), int(beat), int(span or 1), int(parts)),
+                )
+            con.execute("UPDATE sources SET updated_at = ? WHERE source_key = ?",
+                        (time.time(), source_key))
+
+    def tuplets(self, source_key: str) -> List[tuple]:
+        with self._connect() as con:
+            rows = con.execute(
+                "SELECT bar, beat, span, parts FROM tuplets WHERE source_key = ?"
+                " ORDER BY bar, beat", (source_key,),
+            ).fetchall()
+        return [(int(r["bar"]), int(r["beat"]), int(r["span"]), int(r["parts"]))
+                for r in rows]
+
+    def clear_tuplets(self, source_key: str) -> int:
+        with self._connect() as con:
+            return con.execute(
+                "DELETE FROM tuplets WHERE source_key = ?", (source_key,)
+            ).rowcount
+
     def meter_changes(self, source_key: str) -> Dict[int, int]:
         with self._connect() as con:
             rows = con.execute(
@@ -243,10 +294,17 @@ class CorrectionStore:
         return dict(row) if row else None
 
     def sources(self, verified_only: bool = False) -> List[Dict[str, Any]]:
+        # 집계는 상관 서브쿼리로 센다. LEFT JOIN을 여러 개 걸면 행이 곱해져서
+        # 교정 수가 변박 수만큼 부풀려진다.
         query = (
-            "SELECT s.*, COUNT(c.source_key) AS corrections"
-            " FROM sources s LEFT JOIN corrections c ON c.source_key = s.source_key"
-            " {where} GROUP BY s.source_key ORDER BY s.updated_at DESC"
+            "SELECT s.*,"
+            " (SELECT COUNT(*) FROM corrections c WHERE c.source_key = s.source_key)"
+            "   AS corrections,"
+            " (SELECT COUNT(*) FROM meter_changes m WHERE m.source_key = s.source_key)"
+            "   AS meter_changes,"
+            " (SELECT COUNT(*) FROM tuplets t WHERE t.source_key = s.source_key)"
+            "   AS tuplets"
+            " FROM sources s {where} ORDER BY s.updated_at DESC"
         ).format(where="WHERE s.verified = 1" if verified_only else "")
         with self._connect() as con:
             return [dict(row) for row in con.execute(query)]

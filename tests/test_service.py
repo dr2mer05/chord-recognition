@@ -117,3 +117,53 @@ def test_meter_changes_reshape_the_bar_grid(tmp_path):
     assert store.meter_changes("test:meter") == {36: 2, 37: 4}
     store.set_meter_change("test:meter", 36, None)      # 해제
     assert store.meter_changes("test:meter") == {37: 4}
+
+
+def test_tuplet_splits_a_beat_span_into_equal_parts(tmp_path):
+    """잇단음표. 박 격자만으로는 박 사이에 낀 코드가 화면에서 사라진다.
+
+    <기다리다> 38마디 3·4박에 셋잇단음표로 코드가 3개 나온다. 저장은 초 단위라
+    원래 됐지만, 화면이 박의 중점 하나로 코드를 골라서 가운데 것이 없어졌다.
+    """
+    from chordapp.models import AnalysisResult, ChordSegment
+    from chordapp.service.corrections import Correction, CorrectionStore, apply_corrections
+    from chordapp.theory.chord import Chord
+    from chordapp.theory.key import Key
+
+    beats = [float(i) for i in range(8)]                 # 1박 = 1초, 4/4
+    third = 2.0 / 3.0
+    segments = apply_corrections(
+        [ChordSegment(0.0, 8.0, Chord.parse("C"), 1.0, 1.0)],
+        [Correction(2.0, 2.0 + third, "Am", created_at=1),
+         Correction(2.0 + third, 2.0 + 2 * third, "Dm", created_at=2),
+         Correction(2.0 + 2 * third, 4.0, "G7", created_at=3)],
+    )
+
+    def slots(tuplets):
+        result = AnalysisResult(
+            source="t", duration=8.0, tempo=60.0, key=Key.parse("C"), key_confidence=1.0,
+            segments=segments, beat_times=beats, downbeats=[0.0, 4.0],
+            beats_per_bar=4, tuplets=tuplets,
+        )
+        return result.bars()[0]
+
+    # 지정 전: 가운데 Dm이 안 보이고, 대신 "숨은 코드가 있다"고 알린다
+    plain = slots([])
+    assert [s["chord"] for s in plain["slots"]] == ["C", None, "Am", "G7"]
+    assert sum(s.get("hidden", 0) for s in plain["slots"]) > 0
+
+    # 3박부터 2박을 3등분하면 셋이 다 보인다
+    grouped = slots([(1, 3, 2, 3)])
+    assert [s["chord"] for s in grouped["slots"]] == ["C", None, "Am", "Dm", "G7"]
+    assert [s["tuplet"] for s in grouped["slots"]] == [False, False, True, True, True]
+    assert all(s.get("hidden", 0) == 0 for s in grouped["slots"])
+
+    # 칸 너비의 합이 마디 폭과 같아야 격자가 안 어긋난다 (4박 x unit)
+    assert sum(s["weight"] for s in grouped["slots"]) == 4 * grouped["unit"]
+
+    store = CorrectionStore(tmp_path / "c.sqlite3")
+    store.record_source("test:tuplet")
+    store.set_tuplet("test:tuplet", 38, 3, 2, 3)
+    assert store.tuplets("test:tuplet") == [(38, 3, 2, 3)]
+    store.set_tuplet("test:tuplet", 38, 3, parts=None)      # 해제
+    assert store.tuplets("test:tuplet") == []

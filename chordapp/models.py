@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+import math
+
 import numpy as np
 
 from .theory.chord import Chord
@@ -17,6 +19,12 @@ from .theory.key import Key
 # 절대값이 낮은 건 사실이고, 그건 인식기가 1개뿐인 현재 구성의 한계다.
 CONFIDENCE_HIGH = 0.60
 CONFIDENCE_MID = 0.35
+
+# 칸 경계와 코드 시각이 "같은 지점"으로 볼 여유(초).
+# 1e-6은 너무 빡빡하다 — 저장된 시각은 소수 셋째 자리에서 반올림되고 잇단음표
+# 경계는 나눗셈에서 오차가 생겨서, 같은 경계인데도 다르게 잡힌다.
+# 20ms면 200 BPM(한 박 300ms)에서도 실제 코드 변화와 헷갈릴 여지가 없다.
+BOUNDARY_TOLERANCE = 0.02
 
 
 def confidence_grade(value: float) -> str:
@@ -76,6 +84,10 @@ class AnalysisResult:
     # 적용된다(악보의 박자표와 같은 규칙). 곡 중간에 한 마디만 2/4로 빠지는
     # 경우가 실제로 있는데, 곡 전체에 값 하나만 두면 그 뒤 마디가 전부 밀린다.
     meter_changes: Dict[int, int] = field(default_factory=dict)
+    # 잇단음표. (마디, 시작 박, 묶을 박 수, 나눌 개수) — (38, 3, 2, 3)이면
+    # 38마디 3박부터 2박을 3등분한다. 박 단위 격자만으로는 한 박 안쪽에
+    # 경계를 만들 수 없어서, 그 자리의 코드가 화면에서 사라진다.
+    tuplets: List[Tuple[int, int, int, int]] = field(default_factory=list)
     recognizers: List[str] = field(default_factory=list)
     origin: str = "audio"        # audio | database | cache
     cached: bool = False
@@ -120,6 +132,7 @@ class AnalysisResult:
             beats_per_bar=data.get("beats_per_bar", 4),
             meter_changes={int(k): int(v)
                            for k, v in (data.get("meter_changes") or {}).items()},
+            tuplets=[tuple(int(x) for x in t) for t in (data.get("tuplets") or [])],
             recognizers=data.get("recognizers", []),
             origin=data.get("origin", "audio"),
             cached=data.get("cached", False),
@@ -155,20 +168,27 @@ class AnalysisResult:
             # 마디가 덜 찼으면 빈 칸으로 메워 격자를 직사각형으로 유지한다.
             # 못갖춘마디는 뒤쪽 박이므로 앞을 비우고(악보와 같은 정렬), 곡 끝에서
             # 잘린 마디는 뒤를 비운다.
+            cells, unit = self._bar_cells(index, lo, hi, beat_starts, beat_ends)
+
             missing = beats_per_bar - (hi - lo)
             lead = missing if (index == first_number and has_pickup) else 0
             slots: List[Dict[str, Any]] = [
-                {"beat": b + 1, "chord": None, "index": None} for b in range(lead)
+                {"beat": b + 1, "chord": None, "index": None, "weight": unit}
+                for b in range(lead)
             ]
             previous: Optional[int] = None
 
-            for position, beat_index in enumerate(range(lo, hi), start=lead):
-                # numpy 스칼라를 그대로 담으면 JSON 직렬화에서 터진다
-                start = float(beat_starts[beat_index])
-                end = float(beat_ends[beat_index])
+            for position, (start, end, weight, is_tuplet) in enumerate(cells, start=lead):
                 seg_index = self._segment_at((start + end) / 2)
+                # 이 칸 안에서 코드가 또 바뀌는가. 칸은 중점 하나로 코드를 고르므로
+                # 그 사이에 낀 코드는 화면에서 사라진다 — 최소한 표시는 남긴다.
+                hidden = sum(
+                    1 for seg in self.segments
+                    if start + BOUNDARY_TOLERANCE < seg.start < end - BOUNDARY_TOLERANCE
+                )
                 if seg_index is None:
                     slots.append({"beat": position + 1, "chord": None, "index": None,
+                                  "weight": weight, "tuplet": is_tuplet,
                                   "start": round(start, 3), "end": round(end, 3)})
                     continue
 
@@ -192,10 +212,16 @@ class AnalysisResult:
                     "end": round(end, 3),
                     # 이 칸에 새 코드를 넣으면 원래 코드가 끝나던 데까지 적용된다
                     "segment_end": round(seg.end, 3),
+                    # 칸 너비. 잇단음표가 섞이면 칸이 균등하지 않다.
+                    "weight": weight,
+                    "tuplet": is_tuplet,
+                    # 이 칸 안에 표시 못 한 코드가 몇 개 있는가
+                    "hidden": hidden,
                 })
 
-            while len(slots) < beats_per_bar:
-                slots.append({"beat": len(slots) + 1, "chord": None, "index": None})
+            for _ in range(beats_per_bar - (hi - lo) - lead):
+                slots.append({"beat": len(slots) + 1, "chord": None,
+                              "index": None, "weight": unit})
 
             if any(slot["index"] is not None for slot in slots):
                 out.append({
@@ -203,9 +229,50 @@ class AnalysisResult:
                     "start": round(float(beat_starts[lo]), 3),
                     "end": round(float(beat_ends[hi - 1]), 3),
                     "beats_per_bar": beats_per_bar,
+                    "unit": unit,          # 일반 박 한 칸의 너비
                     "slots": slots,
                 })
         return out
+
+    def _bar_cells(self, number, lo, hi, beat_starts, beat_ends):
+        """마디를 칸으로 쪼갠다. 잇단음표 구간은 박 대신 등분 단위로 나눈다.
+
+        칸 너비는 균등하지 않다. 일반 박은 `unit`, 잇단음표 한 칸은
+        `unit * 묶은박수 / 등분수`를 준다. 그러면 3연음 세 칸의 합이 정확히
+        두 박 폭이 된다(4/4에서 3fr 3fr 2fr 2fr 2fr → 합 12 = 4박 × 3).
+        """
+        available = hi - lo
+        groups = []
+        for bar, beat, span, parts in self.tuplets:
+            if bar != number or parts < 2 or span < 1 or beat < 1:
+                continue
+            if beat - 1 + span > available:      # 마디를 넘어가면 무시
+                continue
+            groups.append((beat - 1, span, parts))
+        groups.sort()
+
+        unit = 1
+        for _, _, parts in groups:
+            unit = math.lcm(unit, parts)
+
+        cells = []
+        offset = 0
+        while offset < available:
+            group = next((g for g in groups if g[0] == offset), None)
+            if group is None:
+                i = lo + offset
+                cells.append((float(beat_starts[i]), float(beat_ends[i]), unit, False))
+                offset += 1
+                continue
+            _, span, parts = group
+            begin = float(beat_starts[lo + offset])
+            finish = float(beat_ends[lo + offset + span - 1])
+            step = (finish - begin) / parts
+            width = unit * span // parts
+            for k in range(parts):
+                cells.append((begin + step * k, begin + step * (k + 1), width, True))
+            offset += span
+        return cells, unit
 
     def _beat_grid(self):
         """비트 경계와 마디별 비트 인덱스 범위.
@@ -290,6 +357,7 @@ class AnalysisResult:
             "key_confidence": round(self.key_confidence, 3),
             "beats_per_bar": self.beats_per_bar,
             "meter_changes": {str(k): v for k, v in sorted(self.meter_changes.items())},
+            "tuplets": [list(t) for t in sorted(self.tuplets)],
             "beat_times": [round(t, 3) for t in self.beat_times],
             "downbeats": [round(t, 3) for t in self.downbeats],
             "segments": [s.to_dict(flat) for s in self.segments],
