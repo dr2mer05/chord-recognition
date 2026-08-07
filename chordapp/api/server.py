@@ -415,6 +415,37 @@ def clear_tuplets(source_key: str = Query(...)) -> JSONResponse:
     })
 
 
+class KeyChangeRequest(BaseModel):
+    source_key: str
+    bar: int
+    key: Optional[str] = None       # 'Bbm', 'C' 등. None이면 지정 해제
+
+
+@app.post("/api/corrections/key-change")
+def set_key_change(req: KeyChangeRequest) -> JSONResponse:
+    """전조. 지정한 마디부터 다음 지정 전까지 그 조성으로 읽는다.
+
+    조성이 곡 전체에 하나뿐이면 전조 이후 로마 숫자·대체 코드·♭♯ 표기가
+    모두 어긋난다. B♭단조를 A단조로 읽어 `Bbm7`이 `A#m7`로 나온다.
+    """
+    if service.corrections.source(req.source_key) is None:
+        raise HTTPException(404, "등록되지 않은 곡")
+    try:
+        service.corrections.set_key_change(req.source_key, req.bar, req.key)
+    except ValueError as exc:
+        raise HTTPException(400, f"조성을 해석할 수 없다: {exc}")
+    return JSONResponse({
+        "ok": True, "key_changes": service.corrections.key_changes(req.source_key),
+    })
+
+
+@app.delete("/api/corrections/key-change")
+def clear_key_changes(source_key: str = Query(...)) -> JSONResponse:
+    return JSONResponse({
+        "ok": True, "removed": service.corrections.clear_key_changes(source_key),
+    })
+
+
 @app.get("/api/corrections/sources")
 def correction_sources(verified_only: bool = False) -> JSONResponse:
     return JSONResponse({

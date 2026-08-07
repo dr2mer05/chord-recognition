@@ -64,7 +64,8 @@ class ChordService:
         fixes = self.corrections.corrections(result.source_key)
         meters = self.corrections.meter_changes(result.source_key)
         tuplets = self.corrections.tuplets(result.source_key)
-        if not fixes and not meters and not tuplets:
+        keys = self.corrections.key_changes(result.source_key)
+        if not fixes and not meters and not tuplets and not keys:
             return result
 
         merged = copy.copy(result)
@@ -75,6 +76,7 @@ class ChordService:
         # 어떻게 묶느냐만 달라지므로, 격자를 만들 때 반영하면 된다.
         merged.meter_changes = meters
         merged.tuplets = tuplets
+        merged.key_changes = {bar: Key.parse(name) for bar, name in keys.items()}
         return merged
 
     # -- [B] 조회 ------------------------------------------------------
@@ -287,11 +289,25 @@ class ChordService:
         key_override: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """구간별 대체 코드. 앞뒤 코드를 문맥으로 넣어 호출한다."""
-        key = Key.parse(key_override) if key_override else result.key
-        flat = key.prefer_flat
+        forced = Key.parse(key_override) if key_override else None
         segments = result.segments
+        # 전조가 있으면 구간마다 조성이 다르다. 곡 전체 조성으로 제안하면
+        # 전조 이후 구간의 로마 숫자와 대체 코드가 통째로 어긋난다.
+        # 마디 격자를 매 구간 다시 계산하면 비싸므로 한 번만 만들어 쓴다.
+        local_keys: List[Key] = []
+        if forced is not None or not result.key_changes:
+            local_keys = [forced or result.key] * len(segments)
+        else:
+            spans = [(b["start"], b["end"], result.key_at_bar(b["bar"]))
+                     for b in result.bars()]
+            for seg in segments:
+                match = next((k for lo, hi, k in spans if lo <= seg.start < hi), result.key)
+                local_keys.append(match)
+
         out: List[Dict[str, Any]] = []
         for i, seg in enumerate(segments):
+            key = local_keys[i]
+            flat = key.prefer_flat
             prev = segments[i - 1].chord if i > 0 else None
             nxt = segments[i + 1].chord if i + 1 < len(segments) else None
             subs = suggest(seg.chord, key, prev=prev, next=nxt, limit=limit, prior=self.prior)
@@ -331,6 +347,8 @@ class ChordService:
             str(bar): bpb for bar, bpb in sorted(shown.meter_changes.items())
         }
         data["tuplets"] = [list(t) for t in sorted(shown.tuplets)]
+        data["key_changes"] = {str(b): k.name()
+                               for b, k in sorted(shown.key_changes.items())}
         data["corrections"] = [c.to_dict() for c in
                                self.corrections.corrections(shown.source_key)] if shown.source_key else []
         return data

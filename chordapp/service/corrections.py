@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from ..models import ChordSegment
 from ..theory.chord import Chord
+from ..theory.key import Key
 
 DEFAULT_DB = Path("data/corrections.sqlite3")
 
@@ -58,6 +59,12 @@ CREATE TABLE IF NOT EXISTS tuplets (
     span       INTEGER NOT NULL,
     parts      INTEGER NOT NULL,
     PRIMARY KEY (source_key, bar, beat)
+);
+CREATE TABLE IF NOT EXISTS key_changes (
+    source_key TEXT NOT NULL,
+    bar        INTEGER NOT NULL,
+    key        TEXT NOT NULL,
+    PRIMARY KEY (source_key, bar)
 );
 CREATE TABLE IF NOT EXISTS meter_changes (
     source_key    TEXT NOT NULL,
@@ -257,6 +264,42 @@ class CorrectionStore:
                 "DELETE FROM tuplets WHERE source_key = ?", (source_key,)
             ).rowcount
 
+    def set_key_change(self, source_key: str, bar: int, key: Optional[str]) -> None:
+        """전조. `bar`마디부터 다음 지정 전까지 이 조성으로 읽는다.
+
+        key가 None이면 그 지점의 지정을 지운다.
+        """
+        if key is not None:
+            Key.parse(key)          # 저장 전에 해석되는지 확인
+        with self._connect() as con:
+            if key is None:
+                con.execute(
+                    "DELETE FROM key_changes WHERE source_key = ? AND bar = ?",
+                    (source_key, int(bar)),
+                )
+            else:
+                con.execute(
+                    "INSERT OR REPLACE INTO key_changes (source_key, bar, key)"
+                    " VALUES (?, ?, ?)",
+                    (source_key, int(bar), Key.parse(key).name()),
+                )
+            con.execute("UPDATE sources SET updated_at = ? WHERE source_key = ?",
+                        (time.time(), source_key))
+
+    def key_changes(self, source_key: str) -> Dict[int, str]:
+        with self._connect() as con:
+            rows = con.execute(
+                "SELECT bar, key FROM key_changes WHERE source_key = ? ORDER BY bar",
+                (source_key,),
+            ).fetchall()
+        return {int(r["bar"]): r["key"] for r in rows}
+
+    def clear_key_changes(self, source_key: str) -> int:
+        with self._connect() as con:
+            return con.execute(
+                "DELETE FROM key_changes WHERE source_key = ?", (source_key,)
+            ).rowcount
+
     def meter_changes(self, source_key: str) -> Dict[int, int]:
         with self._connect() as con:
             rows = con.execute(
@@ -303,7 +346,9 @@ class CorrectionStore:
             " (SELECT COUNT(*) FROM meter_changes m WHERE m.source_key = s.source_key)"
             "   AS meter_changes,"
             " (SELECT COUNT(*) FROM tuplets t WHERE t.source_key = s.source_key)"
-            "   AS tuplets"
+            "   AS tuplets,"
+            " (SELECT COUNT(*) FROM key_changes k WHERE k.source_key = s.source_key)"
+            "   AS key_changes"
             " FROM sources s {where} ORDER BY s.updated_at DESC"
         ).format(where="WHERE s.verified = 1" if verified_only else "")
         with self._connect() as con:

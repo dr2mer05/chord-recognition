@@ -88,6 +88,10 @@ class AnalysisResult:
     # 38마디 3박부터 2박을 3등분한다. 박 단위 격자만으로는 한 박 안쪽에
     # 경계를 만들 수 없어서, 그 자리의 코드가 화면에서 사라진다.
     tuplets: List[Tuple[int, int, int, int]] = field(default_factory=list)
+    # 전조. {마디번호: 조성}이고 **그 마디부터 다음 지정 전까지** 적용된다.
+    # 곡 전체에 조성 하나만 두면 전조 이후 로마 숫자·대체 코드·♭♯ 표기가
+    # 모두 어긋난다(B♭단조를 A단조로 읽어 `Bbm7`이 `A#m7`로 나온다).
+    key_changes: Dict[int, Key] = field(default_factory=dict)
     recognizers: List[str] = field(default_factory=list)
     origin: str = "audio"        # audio | database | cache
     cached: bool = False
@@ -133,6 +137,8 @@ class AnalysisResult:
             meter_changes={int(k): int(v)
                            for k, v in (data.get("meter_changes") or {}).items()},
             tuplets=[tuple(int(x) for x in t) for t in (data.get("tuplets") or [])],
+            key_changes={int(k): Key.parse(v)
+                         for k, v in (data.get("key_changes") or {}).items()},
             recognizers=data.get("recognizers", []),
             origin=data.get("origin", "audio"),
             cached=data.get("cached", False),
@@ -157,7 +163,6 @@ class AnalysisResult:
             return []
         beat_starts, beat_ends, bar_ranges, has_pickup = grid
 
-        flat = self.key.prefer_flat
         out: List[Dict[str, Any]] = []
 
         # 못갖춘마디는 0번으로 센다. 음악에서 도입부 여린내기는 1마디가 아니다.
@@ -168,6 +173,11 @@ class AnalysisResult:
             # 마디가 덜 찼으면 빈 칸으로 메워 격자를 직사각형으로 유지한다.
             # 못갖춘마디는 뒤쪽 박이므로 앞을 비우고(악보와 같은 정렬), 곡 끝에서
             # 잘린 마디는 뒤를 비운다.
+            # 전조가 있으면 마디마다 조성이 다르다. 표기(♭/♯)와 로마 숫자가
+            # 그 마디의 조성을 따라야 읽을 수 있다.
+            local_key = self.key_at_bar(index)
+            flat = local_key.prefer_flat
+
             cells, unit = self._bar_cells(index, lo, hi, beat_starts, beat_ends)
 
             missing = beats_per_bar - (hi - lo)
@@ -200,7 +210,7 @@ class AnalysisResult:
                     "index": seg_index,          # segments/analysis 배열과 연결하는 키
                     # chord가 None이면 앞 박에서 이어지는 칸 (화면에서 '/')
                     "chord": seg.chord.name(flat) if is_new else None,
-                    "roman": self.key.roman(seg.chord) if is_new else None,
+                    "roman": local_key.roman(seg.chord) if is_new else None,
                     "grade": seg.grade,
                     # 이 마디보다 앞에서 시작한 코드인지
                     "held": bool(is_new and seg.start < start - 1e-6),
@@ -229,10 +239,25 @@ class AnalysisResult:
                     "start": round(float(beat_starts[lo]), 3),
                     "end": round(float(beat_ends[hi - 1]), 3),
                     "beats_per_bar": beats_per_bar,
+                    "key": local_key.name(),
                     "unit": unit,          # 일반 박 한 칸의 너비
                     "slots": slots,
                 })
         return out
+
+    def key_at_bar(self, number: int) -> Key:
+        """그 마디에서 유효한 조성. 지정이 없으면 곡 전체 조성."""
+        marks = [b for b in self.key_changes if b <= number]
+        return self.key_changes[max(marks)] if marks else self.key
+
+    def key_at(self, moment: float) -> Key:
+        """그 시각에서 유효한 조성. 구간별 대체 코드 제안에 쓴다."""
+        if not self.key_changes:
+            return self.key
+        for bar in self.bars():
+            if bar["start"] <= moment < bar["end"]:
+                return self.key_at_bar(bar["bar"])
+        return self.key_at_bar(self.bars()[-1]["bar"]) if self.bars() else self.key
 
     def _bar_cells(self, number, lo, hi, beat_starts, beat_ends):
         """마디를 칸으로 쪼갠다. 잇단음표 구간은 박 대신 등분 단위로 나눈다.
@@ -358,6 +383,7 @@ class AnalysisResult:
             "beats_per_bar": self.beats_per_bar,
             "meter_changes": {str(k): v for k, v in sorted(self.meter_changes.items())},
             "tuplets": [list(t) for t in sorted(self.tuplets)],
+            "key_changes": {str(b): k.name() for b, k in sorted(self.key_changes.items())},
             "beat_times": [round(t, 3) for t in self.beat_times],
             "downbeats": [round(t, 3) for t in self.downbeats],
             "segments": [s.to_dict(flat) for s in self.segments],

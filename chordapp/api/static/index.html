@@ -635,6 +635,7 @@ function render(data, elapsed) {
   state.corrections = data.corrections || [];
   state.meterChanges = data.meter_changes || {};
   state.tuplets = data.tuplets || [];
+  state.keyChanges = data.key_changes || {};
   state.tempo = data.tempo || 120;
   state.beatsPerBar = data.beats_per_bar || 4;
   state.meterOverride = data.meter_override || null;
@@ -711,8 +712,9 @@ function renderChart(rows, segments, bars) {
     const cols = bar.slots.map(s => `${s.weight || 1}fr`).join(' ');
     // 이 마디에서 박자표를 직접 지정했으면 악보처럼 표시를 남긴다
     // 뱃지에는 박 수를 쓴다. cols는 CSS 너비 문자열이라 여기 쓰면 "1fr 1fr/4"가 된다.
-    const marked = state.meterChanges[bar.bar] !== undefined
-      ? `<b>${bar.beats_per_bar}/4</b>` : '';
+    const marked = (state.meterChanges[bar.bar] !== undefined
+        ? `<b>${bar.beats_per_bar}/4</b>` : '')
+      + (state.keyChanges[bar.bar] ? `<b>${esc(state.keyChanges[bar.bar])}</b>` : '');
     return `<div class="measure"><div class="no" data-bar="${bar.bar}"
         title="누르면 이 마디부터 박자표를 바꾼다">${bar.bar}${marked}</div>
       <div class="chips" style="grid-template-columns:${cols}">${chips}</div></div>`;
@@ -767,7 +769,13 @@ function openMeterPicker(anchor, bar) {
      <select id="tupParts">${[2,3,4,5,6,7].map(n =>
        `<option value="${n}"${tup && n === tup[3] ? ' selected' : ''}>${n}</option>`).join('')}</select><span>등분</span>
      <button id="tupApply">적용</button>` +
-    (tup ? '<button id="tupClear">해제</button>' : '');
+    (tup ? '<button id="tupClear">해제</button>' : '') +
+    '<div class="sep"></div>' +
+    `<span>이 마디부터 조</span>
+     <input id="keyIn" placeholder="예: Bbm" value="${esc(state.keyChanges[bar] || '')}"
+            style="width:74px;padding:1px 5px;font-size:11px">
+     <button id="keyApply">적용</button>` +
+    (state.keyChanges[bar] ? '<button id="keyClear">해제</button>' : '');
   anchor.after(pick);
 
   const sendTuplet = async (parts) => {
@@ -793,6 +801,31 @@ function openMeterPicker(anchor, bar) {
     pick.querySelector('#tupClear').onclick = e => { e.stopPropagation(); sendTuplet(null); };
   }
   pick.querySelectorAll('select').forEach(el => el.onclick = e => e.stopPropagation());
+
+  const sendKey = async (value) => {
+    try {
+      await postJSON('/api/corrections/key-change', {
+        source_key: state.sourceKey, bar, key: value,
+      });
+      setText('fixStatus', value
+        ? `${bar}마디부터 ${esc(value)} — 다음 지정 전까지 적용된다`
+        : `${bar}마디 조성 지정 해제`);
+      await reloadAnalysis();
+    } catch (err) { setText('fixStatus', esc(err.message), true); }
+  };
+  const keyIn = pick.querySelector('#keyIn');
+  keyIn.onclick = e => e.stopPropagation();
+  keyIn.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') sendKey(keyIn.value.trim() || null);
+  };
+  pick.querySelector('#keyApply').onclick = e => {
+    e.stopPropagation();
+    sendKey(keyIn.value.trim() || null);
+  };
+  if (pick.querySelector('#keyClear')) {
+    pick.querySelector('#keyClear').onclick = e => { e.stopPropagation(); sendKey(null); };
+  }
 
   pick.querySelectorAll('button[data-n]').forEach(btn => {
     btn.onclick = async e => {

@@ -167,3 +167,45 @@ def test_tuplet_splits_a_beat_span_into_equal_parts(tmp_path):
     assert store.tuplets("test:tuplet") == [(38, 3, 2, 3)]
     store.set_tuplet("test:tuplet", 38, 3, parts=None)      # 해제
     assert store.tuplets("test:tuplet") == []
+
+
+def test_key_change_reads_later_bars_in_the_new_key(tmp_path):
+    """전조. 곡 전체에 조성 하나만 두면 전조 이후가 통째로 어긋난다.
+
+    <기다리다>는 62~63마디(약 3:31)에서 Am → B♭m으로 반음 올린다. 그 뒤를
+    A단조로 읽으면 B♭단조 코드가 `A#m7`로 나오고 로마 숫자도 틀린다.
+    """
+    from chordapp.models import AnalysisResult, ChordSegment
+    from chordapp.service.corrections import CorrectionStore
+    from chordapp.theory.chord import Chord
+    from chordapp.theory.key import Key
+
+    beats = [float(i) for i in range(8)]
+    result = AnalysisResult(
+        source="t", duration=8.0, tempo=60.0, key=Key.parse("Am"), key_confidence=1.0,
+        segments=[ChordSegment(0.0, 4.0, Chord.parse("Am"), 1.0, 1.0),
+                  ChordSegment(4.0, 8.0, Chord.parse("Bbm"), 1.0, 1.0)],
+        beat_times=beats, downbeats=[0.0, 4.0], beats_per_bar=4,
+    )
+
+    # 지정 전: 2마디를 A단조로 읽어 ♯로 적힌다
+    before = result.bars()
+    assert before[1]["key"] == "Am"
+    assert before[1]["slots"][0]["chord"] == "A#m"
+
+    # 2마디부터 B♭단조
+    result.key_changes = {2: Key.parse("Bbm")}
+    after = result.bars()
+    assert [b["key"] for b in after] == ["Am", "Bbm"]
+    assert after[0]["slots"][0]["chord"] == "Am"        # 앞 마디는 그대로
+    assert after[1]["slots"][0]["chord"] == "Bbm"       # ♭로 바뀌고
+    assert after[1]["slots"][0]["roman"] == "i"         # 로마 숫자도 새 조성 기준
+    assert result.key_at_bar(1).name() == "Am"
+    assert result.key_at_bar(3).name() == "Bbm"         # 다음 지정 전까지 이어진다
+
+    store = CorrectionStore(tmp_path / "c.sqlite3")
+    store.record_source("test:key")
+    store.set_key_change("test:key", 63, "Bbm")
+    assert store.key_changes("test:key") == {63: "Bbm"}
+    store.set_key_change("test:key", 63, None)
+    assert store.key_changes("test:key") == {}
