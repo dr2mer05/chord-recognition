@@ -71,7 +71,7 @@
     background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
     padding: 6px 9px 8px; position: relative; min-height: 62px;
   }
-  .measure .no { color: #5d6675; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .measure .no { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
   /* 박마다 칸을 준다 — 코드가 몇 박째에 떨어지는지 보여야 읽을 수 있다 */
   .chips { display: grid; gap: 2px; align-items: stretch; }
   .chip {
@@ -919,7 +919,7 @@ function comparisonExport(data) {
     beats_seconds: data.beat_times || [], downbeats_seconds: data.downbeats || [],
     segments: (data.segments || []).map(s => pick(s, ['start','end','chord','confidence','agreement','bar','beat'])),
     corrections: (data.corrections || []).map(c => pick(c, ['start','end','chord','original'])),
-    bars: (data.bars || []).map(b => ({...pick(b, ['bar','start','end','beats_per_bar']),
+    bars: (data.bars || []).map(b => ({...pick(b, ['bar','start','end','beats_per_bar','kind']),
       slots: (b.slots || []).map(s => pick(s, ['beat','index','start','end','chord','roman','held']))}))
   };
 }
@@ -982,8 +982,11 @@ function renderChart(rows, segments, bars) {
         <div class="name">${esc(s.chord)}</div>
         <div class="roman">${esc(s.roman || '')}</div></div>`;
     }).join('');
-    const cols = bar.beats_per_bar || bar.slots.length;
-    return `<div class="measure"><div class="no">${bar.bar}</div>
+    const cols = Math.max(1, Math.min(bar.beats_per_bar || 4, bar.slots.length));
+    const label = bar.kind === 'leading' ? '도입 · 마디 미확인' :
+      bar.kind === 'trailing' ? `${bar.bar} · 끝 구간 / 마디 끝 미확인` :
+      bar.kind === 'unconfirmed' ? `${bar.bar} · 박자 구분 미확인` : bar.bar;
+    return `<div class="measure"><div class="no">${esc(label)}</div>
       <div class="chips" style="grid-template-columns:repeat(${cols},1fr)">${chips}</div></div>`;
   }).join('');
 

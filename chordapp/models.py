@@ -142,38 +142,51 @@ class AnalysisResult:
         flat = self.key.prefer_flat
         out: List[Dict[str, Any]] = []
 
-        # 못갖춘마디는 0번으로 센다. 음악에서 도입부 여린내기는 1마디가 아니다.
-        # 이걸 1마디로 세면 이후 마디 번호가 통째로 하나씩 밀려서, 사용자가
-        # 아는 "전주 5마디"와 화면이 안 맞는다.
+        # 첫 추정 다운비트 이전은 0번 미확인 구간으로 표시한다. 실제
+        # 못갖춘마디인지, 음원 리드인인지 이 정보만으로 단정하지 않는다.
         first_number = 0 if has_pickup else 1
+        downbeats = sorted(float(t) for t in self.downbeats if np.isfinite(t) and 0 <= t <= self.duration)
+        detected_beats = sorted(float(t) for t in self.beat_times if np.isfinite(t) and 0 <= t < self.duration)
         for index, (bar_start, bar_end) in enumerate(
             zip(boundaries, boundaries[1:]), start=first_number
         ):
-            beat_len = (bar_end - bar_start) / beats_per_bar
-            if beat_len <= 0:
+            if bar_end <= bar_start:
                 continue
 
-            # 검출된 박이 마디 내부에 정확히 들어맞으면 일정 간격으로
-            # 재분할하지 않고 실제 검출 시각을 차트 칸 경계로 쓴다.
-            interior = [t for t in self.beat_times if bar_start + 1e-4 < t < bar_end - 1e-4]
-            edges = ([bar_start, *interior, bar_end] if len(interior) == beats_per_bar - 1
-                     else [bar_start + beat * beat_len for beat in range(beats_per_bar + 1)])
+            leading = bool(downbeats and bar_start < downbeats[0] - 1e-6)
+            start_known = any(abs(t - bar_start) < 1e-4 for t in downbeats)
+            end_known = any(abs(t - bar_end) < 1e-4 for t in downbeats)
+            kind = ('leading' if leading else 'complete' if start_known and end_known
+                    else 'trailing' if start_known else 'unconfirmed')
+            # 입력의 실제 검출 시각만 칸 경계로 사용한다. 검출되지 않은 도입부는
+            # 별도 구간으로 두고 박 번호를 붙이지 않는다.
+            interior = [t for t in detected_beats if bar_start + 1e-4 < t < bar_end - 1e-4]
+            edges = [bar_start, *interior, bar_end]
+            start_is_beat = any(abs(t - bar_start) < 1e-4 for t in detected_beats)
+            aligned = kind == 'complete' and start_is_beat and len(edges) - 1 == beats_per_bar
+            if kind == 'complete' and not aligned:
+                kind = 'unconfirmed'
+            if not aligned:
+                # 박이 미확인인 구간이라도 그 안의 코드 전환은 감추지 않는다.
+                edges = sorted(set(edges + [float(s.start) for s in self.segments
+                                           if bar_start + 1e-4 < s.start < bar_end - 1e-4]))
 
             slots: List[Dict[str, Any]] = []
             previous: Optional[int] = None
-            for beat in range(beats_per_bar):
+            for beat in range(len(edges) - 1):
                 # 박의 중앙을 보는 게 경계 오차에 강하다
                 moment = (edges[beat] + edges[beat + 1]) / 2
                 seg_index = self._segment_at(moment)
                 if seg_index is None:
-                    slots.append({"beat": beat + 1, "chord": None, "index": None})
+                    slots.append({"beat": beat + 1 if aligned else None, "chord": None, "index": None,
+                                  "start": round(edges[beat], 3), "end": round(edges[beat + 1], 3)})
                     continue
 
                 seg = self.segments[seg_index]
                 is_new = seg_index != previous
                 previous = seg_index
                 slots.append({
-                    "beat": beat + 1,
+                    "beat": beat + 1 if aligned else None,
                     "index": seg_index,          # segments/analysis 배열과 연결하는 키
                     # chord가 None이면 앞 박에서 이어지는 칸 (화면에서 '/')
                     "chord": seg.chord.name(flat) if is_new else None,
@@ -186,7 +199,7 @@ class AnalysisResult:
                     "start": round(edges[beat], 3),
                     "end": round(edges[beat + 1], 3),
                     # 이 칸에 새 코드를 넣으면 원래 코드가 끝나던 데까지 적용된다
-                    "segment_end": round(seg.end, 3),
+                    "segment_end": round(min(seg.end, self.duration), 3),
                 })
 
             if any(slot["index"] is not None for slot in slots):
@@ -195,6 +208,7 @@ class AnalysisResult:
                     "start": round(bar_start, 3),
                     "end": round(bar_end, 3),
                     "beats_per_bar": beats_per_bar,
+                    "kind": kind,
                     "slots": slots,
                 })
         return out
@@ -206,28 +220,24 @@ class AnalysisResult:
         return None
 
     def _bar_boundaries(self) -> "tuple[List[float], bool]":
-        """마디 경계 시각과 못갖춘마디 여부."""
-        end = max(self.duration, self.segments[-1].end if self.segments else 0.0)
-        if len(self.downbeats) >= 2:
-            bounds = list(self.downbeats)
-            spacing = bounds[1] - bounds[0]
-            # 첫 다운비트 앞이 한 마디의 1/4을 넘으면 진짜 못갖춘마디로 보고 한 칸을 준다.
-            # 그보다 짧으면 그냥 비트 검출 오차이므로 첫 마디를 0까지 당긴다
-            # (안 그러면 23ms짜리 가짜 마디가 생긴다).
-            has_pickup = bounds[0] > spacing * 0.25
-            if has_pickup:
-                bounds.insert(0, 0.0)
-            else:
-                bounds[0] = 0.0
-            while bounds[-1] < end - spacing * 0.5:
-                bounds.append(bounds[-1] + spacing)
-            if bounds[-1] < end:
+        """마디 경계 시각과 첫 다운비트 이전 미확인 구간 유무."""
+        end = max(float(self.duration), 0.0)
+        if not end:
+            return [], False
+        downbeats = sorted(set(float(t) for t in self.downbeats if np.isfinite(t) and 0 <= t <= end))
+        if downbeats:
+            has_pickup = downbeats[0] > 1e-6
+            bounds = ([0.0] if has_pickup else []) + downbeats
+            if bounds[-1] < end - 1e-6:
                 bounds.append(end)
             return bounds, has_pickup
 
-        bar_len = (60.0 / max(self.tempo, 1e-6)) * max(self.beats_per_bar, 1)
-        count = max(int(np.ceil(end / bar_len)), 1) if bar_len > 0 else 1
-        return [i * bar_len for i in range(count + 1)], False
+        # 다운비트가 없는 경우 화면에서만 검출된 박을 몇 개씩 묶는다.
+        # 평균 BPM으로 가상의 마디 경계를 만들지는 않는다.
+        beats = sorted(set(float(t) for t in self.beat_times if np.isfinite(t) and 0 <= t < end))
+        group_size = max(int(self.beats_per_bar), 1)
+        interior = [t for t in beats[group_size::group_size] if t > 1e-6]
+        return [0.0, *interior, end], False
 
     def to_dict(self) -> Dict[str, Any]:
         flat = self.key.prefer_flat

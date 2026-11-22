@@ -1,0 +1,709 @@
+{
+  "dataset": "GuitarSet external reference (not user-verified official set)",
+  "source": "https://zenodo.org/records/3371780",
+  "license": "CC BY 4.0",
+  "selection": "fixed pre-score: five styles, two players, lowest comp and highest solo BPM each",
+  "tracker": "librosa",
+  "tolerance_seconds": 0.07,
+  "reference_meter_provided": false,
+  "environment": {
+    "python": "3.12.14",
+    "numpy": "1.26.4",
+    "librosa": "0.10.2.post1",
+    "scipy": "1.13.1",
+    "frontend_sha256": "98ad993b81c42551761fbc887b39dcf402b804ed56088170a835d004ee4e861c",
+    "tracker_sha256": "5152e9348de98d03ebef37ccc44efb0ce7934df9b72dc4dded4e292d97bb245f",
+    "metrics_sha256": "a11c28c22be7a529208295d3a1fdef2d4a06727eca7b65e3cda24c60e46a5dec",
+    "evaluation_script_sha256": "0a7dd0ac00712dc37eec104c2e5722fb7478f67c90d82ede3ee156b2dbeedd29",
+    "selection_sha256": "d3cb91359a048c80801d435295478e7b8637b696e67683ce3f73d49ac25bc249"
+  },
+  "summary": {
+    "tracks": 20,
+    "beat_f_macro": 0.47512840468089346,
+    "downbeat_f_macro": 0.05878408141566037,
+    "bar_f_macro": 0.03225806451612903,
+    "tempo_multiple_errors": 4
+  },
+  "tracks": [
+    {
+      "track": "00_BN3-119-G_comp_mic.wav",
+      "audio_sha256": "56b5650341df8455f93e86ea7beb1b422e04f0ff412cae344b122144a23bf359",
+      "annotation_sha256": "9e92a2ac7126785ec54ff72de46a719da6c33b11f2477340aa57f1fa3a2660a4",
+      "reference_bpm": 119.0,
+      "estimate_bpm": 117.45383522727273,
+      "runtime_seconds": 5.56,
+      "tempo": {
+        "ratio": 0.9870070187165776,
+        "percent": 1.2992981283422411,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.06299212598425197,
+        "precision": 0.06349206349206349,
+        "recall": 0.0625,
+        "n_ref": 64,
+        "n_est": 63
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "00_BN2-166-Ab_solo_mic.wav",
+      "audio_sha256": "d55cb5f934c763a94383a25c7d6fd6fd35a534cf73ce4582f69228c6d17a4cbe",
+      "annotation_sha256": "d81885146221ef65677d87c2919d96068a4860b501ce87939efdceca9c69c751",
+      "reference_bpm": 166.0,
+      "estimate_bpm": 161.4990234375,
+      "runtime_seconds": 1.427,
+      "tempo": {
+        "ratio": 0.9728856833584337,
+        "percent": 2.711431664156627,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.9922480620155039,
+        "precision": 0.9846153846153847,
+        "recall": 1.0,
+        "n_ref": 64,
+        "n_est": 65
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "05_BN3-119-G_comp_mic.wav",
+      "audio_sha256": "2638b52a15bd12acfa5ffefacf0fa8bff4d37c8b11294151f3ce54a4bb874ab1",
+      "annotation_sha256": "f2dd06d6685a72be5f105122a1ffaa470062b9c73409523db13db58aae62ded7",
+      "reference_bpm": 119.0,
+      "estimate_bpm": 123.046875,
+      "runtime_seconds": 2.005,
+      "tempo": {
+        "ratio": 1.0340073529411764,
+        "percent": 3.4007352941176405,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.3846153846153846,
+        "precision": 0.3787878787878788,
+        "recall": 0.390625,
+        "n_ref": 64,
+        "n_est": 66
+      },
+      "downbeats": {
+        "f": 0.12121212121212122,
+        "precision": 0.11764705882352941,
+        "recall": 0.125,
+        "n_ref": 16,
+        "n_est": 17
+      },
+      "bars": {
+        "f": 0.06451612903225808,
+        "precision": 0.0625,
+        "recall": 0.06666666666666667,
+        "n_ref": 15,
+        "n_est": 16
+      }
+    },
+    {
+      "track": "05_BN2-166-Ab_solo_mic.wav",
+      "audio_sha256": "8768a9309b9b7265c92b2b4bd816bebd3f09ee1ba4c7a5a9f1bcdab7a207e926",
+      "annotation_sha256": "26d57e376300e22f9be29270492fb0a530a236e3e3d26529342348c815259c45",
+      "reference_bpm": 166.0,
+      "estimate_bpm": 161.4990234375,
+      "runtime_seconds": 1.488,
+      "tempo": {
+        "ratio": 0.9728856833584337,
+        "percent": 2.711431664156627,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.265625,
+        "precision": 0.265625,
+        "recall": 0.265625,
+        "n_ref": 64,
+        "n_est": 64
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "00_Funk1-97-C_comp_mic.wav",
+      "audio_sha256": "ba5c2a1ef5a14cfcd6e8a018fcea13aed94054c5df2b0bd3b2d5cbedcbd3a235",
+      "annotation_sha256": "a1c218e72bba157a132a23f3b8b72683a4179522e3f2ca5085b11435fbfa76a8",
+      "reference_bpm": 97.0,
+      "estimate_bpm": 129.19921875,
+      "runtime_seconds": 1.771,
+      "tempo": {
+        "ratio": 1.3319507087628866,
+        "percent": 33.19507087628865,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.25,
+        "precision": 0.21875,
+        "recall": 0.2916666666666667,
+        "n_ref": 48,
+        "n_est": 64
+      },
+      "downbeats": {
+        "f": 0.07142857142857144,
+        "precision": 0.0625,
+        "recall": 0.08333333333333333,
+        "n_ref": 12,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 11,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "00_Funk2-119-G_solo_mic.wav",
+      "audio_sha256": "4cb571f05512f8f1bf3f655b1ed6f31ea08045fd6c90a5bdf83a79c1a7ce3b67",
+      "annotation_sha256": "17600bbd3bf97d4e236cedcc2ddec7e71e1687bc65a93d29162e1d0ed56be969",
+      "reference_bpm": 119.0,
+      "estimate_bpm": 117.45383522727273,
+      "runtime_seconds": 1.925,
+      "tempo": {
+        "ratio": 0.9870070187165776,
+        "percent": 1.2992981283422411,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.6875,
+        "precision": 0.6875,
+        "recall": 0.6875,
+        "n_ref": 64,
+        "n_est": 64
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "05_Funk1-97-C_comp_mic.wav",
+      "audio_sha256": "ccdfe2d39d72c08b7213455631abb7d4783de9eca386b6ad230d0152b02c0660",
+      "annotation_sha256": "a1651d56db82a8cdc18a725becb2087a9e805c50f708a8d4297b571f7cfab7b5",
+      "reference_bpm": 97.0,
+      "estimate_bpm": 99.38401442307692,
+      "runtime_seconds": 1.821,
+      "tempo": {
+        "ratio": 1.0245774682791435,
+        "percent": 2.4577468279143533,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.5656565656565657,
+        "precision": 0.5490196078431373,
+        "recall": 0.5833333333333334,
+        "n_ref": 48,
+        "n_est": 51
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 12,
+        "n_est": 12
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 11,
+        "n_est": 11
+      }
+    },
+    {
+      "track": "05_Funk2-119-G_solo_mic.wav",
+      "audio_sha256": "45eb1e51b7ad43445996e5a7a882830cb572ed043a54199711107e61d97c8ffa",
+      "annotation_sha256": "896e4e2cd347cc3d54829d9aefa25018446b7868129078e37e3f752c78c23f89",
+      "reference_bpm": 119.0,
+      "estimate_bpm": 117.45383522727273,
+      "runtime_seconds": 1.925,
+      "tempo": {
+        "ratio": 0.9870070187165776,
+        "percent": 1.2992981283422411,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.515625,
+        "precision": 0.515625,
+        "recall": 0.515625,
+        "n_ref": 64,
+        "n_est": 64
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "00_Jazz2-110-Bb_comp_mic.wav",
+      "audio_sha256": "47f1d3da58af0239febcbe1fb8d27da9d17a21b403f5011d01f011eda4406764",
+      "annotation_sha256": "b2c70a3b3cbcc011e1bb006fce09052109a713b2d10e88175e9e7eb6b6e51bab",
+      "reference_bpm": 110.0,
+      "estimate_bpm": 112.34714673913044,
+      "runtime_seconds": 2.028,
+      "tempo": {
+        "ratio": 1.0213376976284585,
+        "percent": 2.1337697628458496,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.5116279069767442,
+        "precision": 0.5076923076923077,
+        "recall": 0.515625,
+        "n_ref": 64,
+        "n_est": 65
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "00_Jazz1-200-B_solo_mic.wav",
+      "audio_sha256": "d8df477ac8d17da5df76bbfafe94449b9f1c398e120db99d5765deeab59fbfb6",
+      "annotation_sha256": "383325227dc467168c624e7c347f95047c98277299aa7cef8fe34ebc37bde62e",
+      "reference_bpm": 200.0,
+      "estimate_bpm": 99.38401442307692,
+      "runtime_seconds": 0.883,
+      "tempo": {
+        "ratio": 0.4969200721153846,
+        "percent": 50.30799278846154,
+        "octave": true
+      },
+      "beats": {
+        "f": 0.5753424657534247,
+        "precision": 0.84,
+        "recall": 0.4375,
+        "n_ref": 48,
+        "n_est": 25
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 12,
+        "n_est": 6
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 11,
+        "n_est": 5
+      }
+    },
+    {
+      "track": "05_Jazz2-110-Bb_comp_mic.wav",
+      "audio_sha256": "0ff82f67a72707cfa4f263aac890baeb9a11f50d0e1487c8f187a2e614b6bd9d",
+      "annotation_sha256": "c420a87840a1e19b4641bfac47a3198a7de1ba1aeb304af24731d627cfaf9cef",
+      "reference_bpm": 110.0,
+      "estimate_bpm": 112.34714673913044,
+      "runtime_seconds": 2.097,
+      "tempo": {
+        "ratio": 1.0213376976284585,
+        "percent": 2.1337697628458496,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.7846153846153846,
+        "precision": 0.7727272727272727,
+        "recall": 0.796875,
+        "n_ref": 64,
+        "n_est": 66
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "05_Jazz1-200-B_solo_mic.wav",
+      "audio_sha256": "ba093583329bf60c8fc1ffb79c2be919b8a58f4ac8831b7bfe3e276c2d62ae67",
+      "annotation_sha256": "3abfd24301571115039ca29780a1d1b40952737fc1e740f6ce05fa4c8bcd9b08",
+      "reference_bpm": 200.0,
+      "estimate_bpm": 123.046875,
+      "runtime_seconds": 0.88,
+      "tempo": {
+        "ratio": 0.615234375,
+        "percent": 38.4765625,
+        "octave": true
+      },
+      "beats": {
+        "f": 0.3291139240506329,
+        "precision": 0.41935483870967744,
+        "recall": 0.2708333333333333,
+        "n_ref": 48,
+        "n_est": 31
+      },
+      "downbeats": {
+        "f": 0.1,
+        "precision": 0.125,
+        "recall": 0.08333333333333333,
+        "n_ref": 12,
+        "n_est": 8
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 11,
+        "n_est": 7
+      }
+    },
+    {
+      "track": "00_Rock2-85-F_comp_mic.wav",
+      "audio_sha256": "5d5882f6fcdcb7f87fec383be08fed1fe69e650a855d4bea6481c092454a5181",
+      "annotation_sha256": "cdf7a9bf2756222a4042e896a4aff40959cc17f6990dd2b705350505e063815f",
+      "reference_bpm": 85.0,
+      "estimate_bpm": 112.34714673913044,
+      "runtime_seconds": 2.67,
+      "tempo": {
+        "ratio": 1.3217311381074168,
+        "percent": 32.17311381074168,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.29333333333333333,
+        "precision": 0.2558139534883721,
+        "recall": 0.34375,
+        "n_ref": 64,
+        "n_est": 86
+      },
+      "downbeats": {
+        "f": 0.10526315789473685,
+        "precision": 0.09090909090909091,
+        "recall": 0.125,
+        "n_ref": 16,
+        "n_est": 22
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 21
+      }
+    },
+    {
+      "track": "00_Rock3-148-C_solo_mic.wav",
+      "audio_sha256": "158a42a533aca9d89d6e8999fd747f1f166e795e5efbd2bc7ce1c9be7c0a515a",
+      "annotation_sha256": "0ff22f686301748215100797786335f2722cf705fcfac190e00ff69bc0de7e71",
+      "reference_bpm": 148.0,
+      "estimate_bpm": 151.99908088235293,
+      "runtime_seconds": 1.541,
+      "tempo": {
+        "ratio": 1.0270208167726549,
+        "percent": 2.7020816772654888,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.6000000000000001,
+        "precision": 0.5909090909090909,
+        "recall": 0.609375,
+        "n_ref": 64,
+        "n_est": 66
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "05_Rock2-85-F_comp_mic.wav",
+      "audio_sha256": "4be5240ae9037dd577544dc456bf73d4ff64c60e24f2cf678888d44338e02d3e",
+      "annotation_sha256": "1ff66959f3a7cbe742cfa0ba876c69a1d5f00489f70093e5f01676ece6109d1a",
+      "reference_bpm": 85.0,
+      "estimate_bpm": 83.35433467741936,
+      "runtime_seconds": 2.627,
+      "tempo": {
+        "ratio": 0.9806392314990513,
+        "percent": 1.93607685009487,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.9922480620155039,
+        "precision": 0.9846153846153847,
+        "recall": 1.0,
+        "n_ref": 64,
+        "n_est": 65
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 16
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 15
+      }
+    },
+    {
+      "track": "05_Rock3-148-C_solo_mic.wav",
+      "audio_sha256": "fe4d7483648c925cae59b4133ec6f7a00784ed5ec8c8d920278c586a48430a19",
+      "annotation_sha256": "a0f7054f0faf1c68205dbf4417560864fedef3d8e1361c903dbaf73a035e26f8",
+      "reference_bpm": 148.0,
+      "estimate_bpm": 99.38401442307692,
+      "runtime_seconds": 1.527,
+      "tempo": {
+        "ratio": 0.6715136109667359,
+        "percent": 32.84863890332641,
+        "octave": true
+      },
+      "beats": {
+        "f": 0.2777777777777778,
+        "precision": 0.3409090909090909,
+        "recall": 0.234375,
+        "n_ref": 64,
+        "n_est": 44
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 16,
+        "n_est": 11
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 10
+      }
+    },
+    {
+      "track": "00_SS1-68-E_comp_mic.wav",
+      "audio_sha256": "f301b36c16e3a4e7646905f1f8da82f539afbacccdbf33928dc77a0a4f55b7b7",
+      "annotation_sha256": "a7246f6140ed3d83124cf01c47b1382b0bbe34bee3ef7d2634596a8b99cf0a83",
+      "reference_bpm": 68.0,
+      "estimate_bpm": 67.99958881578948,
+      "runtime_seconds": 2.632,
+      "tempo": {
+        "ratio": 0.9999939531733747,
+        "percent": 0.0006046826625305535,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.020618556701030927,
+        "precision": 0.02040816326530612,
+        "recall": 0.020833333333333332,
+        "n_ref": 48,
+        "n_est": 49
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 12,
+        "n_est": 12
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 11,
+        "n_est": 11
+      }
+    },
+    {
+      "track": "00_SS2-107-Ab_solo_mic.wav",
+      "audio_sha256": "71fc3ccc8b5eba4ad5cc7dd0896c0fc50f284d297d2673869a58d0062e52d70e",
+      "annotation_sha256": "ea3ea3f15051fbac2cfacba47fbb31550a9c5b51efdcd37d4110642d250046ed",
+      "reference_bpm": 107.0,
+      "estimate_bpm": 107.666015625,
+      "runtime_seconds": 2.168,
+      "tempo": {
+        "ratio": 1.0062244450934579,
+        "percent": 0.6224445093457875,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.6511627906976746,
+        "precision": 0.6461538461538462,
+        "recall": 0.65625,
+        "n_ref": 64,
+        "n_est": 65
+      },
+      "downbeats": {
+        "f": 0.6666666666666667,
+        "precision": 0.6470588235294118,
+        "recall": 0.6875,
+        "n_ref": 16,
+        "n_est": 17
+      },
+      "bars": {
+        "f": 0.5806451612903225,
+        "precision": 0.5625,
+        "recall": 0.6,
+        "n_ref": 15,
+        "n_est": 16
+      }
+    },
+    {
+      "track": "05_SS1-68-E_comp_mic.wav",
+      "audio_sha256": "665b982fb9221b5c91b0ed0c3d2c271f3fab569e8a1f397f0e5f46fde8a298d5",
+      "annotation_sha256": "28260bbb418d7d630b8b3729e913c0be53c6a2cf513c51beda1441e4e7513e44",
+      "reference_bpm": 68.0,
+      "estimate_bpm": 103.359375,
+      "runtime_seconds": 2.631,
+      "tempo": {
+        "ratio": 1.5199908088235294,
+        "percent": 51.99908088235294,
+        "octave": true
+      },
+      "beats": {
+        "f": 0.4,
+        "precision": 0.3333333333333333,
+        "recall": 0.5,
+        "n_ref": 48,
+        "n_est": 72
+      },
+      "downbeats": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 12,
+        "n_est": 18
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 11,
+        "n_est": 17
+      }
+    },
+    {
+      "track": "05_SS2-107-Ab_solo_mic.wav",
+      "audio_sha256": "5194998c80ed74606757b45f4fa1dd334118a6e2dfa7b297599d94a7c765f648",
+      "annotation_sha256": "9794cedc7bdc3c0f517345c5270af2f619c8e367d7d9fa7f073500658846fa07",
+      "reference_bpm": 107.0,
+      "estimate_bpm": 135.99917763157896,
+      "runtime_seconds": 2.152,
+      "tempo": {
+        "ratio": 1.2710203516969996,
+        "percent": 27.102035169699956,
+        "octave": false
+      },
+      "beats": {
+        "f": 0.3424657534246575,
+        "precision": 0.3048780487804878,
+        "recall": 0.390625,
+        "n_ref": 64,
+        "n_est": 82
+      },
+      "downbeats": {
+        "f": 0.11111111111111112,
+        "precision": 0.1,
+        "recall": 0.125,
+        "n_ref": 16,
+        "n_est": 20
+      },
+      "bars": {
+        "f": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "n_ref": 15,
+        "n_est": 19
+      }
+    }
+  ]
+}

@@ -69,10 +69,14 @@ def test_tracker_meter_reaches_segments_and_serialized_chart(audio, meter):
     restored = AnalysisResult.from_dict(result.to_dict())
     payload = restored.to_dict()
     assert payload["beats_per_bar"] == meter
+    assert any(bar['kind'] == 'complete' for bar in payload['bars'])
     for bar in payload["bars"]:
         assert bar["beats_per_bar"] == meter
-        assert len(bar["slots"]) == meter
-        assert [slot["beat"] for slot in bar["slots"]] == list(range(1, meter + 1))
+        if bar['kind'] == 'complete':
+            assert len(bar["slots"]) == meter
+            assert [slot["beat"] for slot in bar["slots"]] == list(range(1, meter + 1))
+        else:
+            assert all(slot['beat'] is None for slot in bar['slots'])
     assert [b["slots"][0]["chord"] for b in payload["bars"][:4]] == ["C", "G", "C", "G"]
 
 
@@ -83,7 +87,7 @@ def test_manual_meter_without_tracker_is_preserved(audio, meter):
                            detect_inversions=False, recognizers=[BarChanges()],
                            key_override=Key.parse("C"))
     assert result.beats_per_bar == meter
-    assert all(len(bar["slots"]) == meter for bar in result.bars())
+    assert all(len(bar["slots"]) == meter for bar in result.bars() if bar['kind'] == 'complete')
     assert all(seg.beat == 1 for seg in result.segments)
 
 
@@ -97,7 +101,7 @@ def test_explicit_meter_takes_precedence_over_tracker_meter(audio, manual, autom
     np.testing.assert_allclose(result.beat_times, tracker.output.beat_times)
     np.testing.assert_allclose(np.diff(result.downbeats), manual * .5)
     assert all(seg.beat == 1 for seg in result.segments)
-    assert all(len(bar["slots"]) == manual for bar in result.bars())
+    assert all(len(bar["slots"]) == manual for bar in result.bars() if bar['kind'] == 'complete')
 
 
 @pytest.mark.parametrize("manual,phase,shift", [(3, 1, 1), (4, 2, -1), (6, 1, 2)])

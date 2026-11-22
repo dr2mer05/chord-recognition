@@ -122,16 +122,20 @@ def test_bars_are_a_beat_grid(demo):
     assert bars, "마디가 하나도 안 나오면 안 된다"
 
     for bar in bars:
-        assert len(bar["slots"]) == result.beats_per_bar
-        assert [s["beat"] for s in bar["slots"]] == list(range(1, result.beats_per_bar + 1))
+        if bar['kind'] == 'complete':
+            assert len(bar["slots"]) == result.beats_per_bar
+            assert [s["beat"] for s in bar["slots"]] == list(range(1, result.beats_per_bar + 1))
+        else:
+            assert all(s['beat'] is None for s in bar['slots'])
         assert bar["end"] > bar["start"]
 
     numbers = [b["bar"] for b in bars]
     assert numbers == sorted(numbers) and len(set(numbers)) == len(numbers)
 
     # minor_loop은 마디마다 코드가 하나씩 바뀐다 → 1박에 코드, 나머지는 이어짐
-    assert [b["slots"][0]["chord"] for b in bars[:4]] == ["Am", "F", "C", "G"]
-    for bar in bars[:4]:
+    complete = [bar for bar in bars if bar['kind'] == 'complete']
+    assert [b["slots"][0]["chord"] for b in complete[:4]] == ["Am", "F", "C", "G"]
+    for bar in complete[:4]:
         assert [s["chord"] for s in bar["slots"][1:]] == [None] * (result.beats_per_bar - 1)
 
 
@@ -146,7 +150,7 @@ def test_bar_slots_show_where_a_chord_lands():
             ChordSegment(0.0, 2.0, Chord.parse("C"), 1.0, 1.0),
             ChordSegment(2.0, 4.0, Chord.parse("Am"), 1.0, 1.0),
         ],
-        downbeats=[0.0, 4.0], beats_per_bar=4,
+        beat_times=[0, 1, 2, 3], downbeats=[0.0, 4.0], beats_per_bar=4,
     )
     slots = result.bars()[0]["slots"]
     assert [s["chord"] for s in slots] == ["C", None, "Am", None]
@@ -172,6 +176,86 @@ def test_chart_uses_detected_beat_times_and_repeats_chord_at_bar_start():
     assert [slot['start'] for slot in bars[0]['slots']] == [0, .4, 1, 1.6]
     assert [bar['slots'][0]['chord'] for bar in bars] == ['C', 'C']
     assert all(slot['chord'] is None for bar in bars for slot in bar['slots'][1:])
+
+
+def test_chart_marks_short_start_and_end_without_inventing_beats():
+    from chordapp.models import AnalysisResult
+    from chordapp.theory.key import Key
+
+    result = AnalysisResult(
+        source='t', duration=4.1, tempo=120, key=Key.parse('C'), key_confidence=1,
+        segments=[ChordSegment(0, 4.6, Chord.parse('C'), 1, 1)],
+        beat_times=[.04, .54, 1.04, 1.54, 2.04, 2.54, 3.04, 3.54, 4.04],
+        downbeats=[.54, 2.54, 4.54], beats_per_bar=4,
+    )
+    bars = result.bars()
+    assert bars[0]['kind'] == 'leading'
+    assert [(s['start'], s['end']) for s in bars[0]['slots']] == [(0, .04), (.04, .54)]
+    assert bars[1]['kind'] == 'complete'
+    assert [s['start'] for s in bars[1]['slots']] == [.54, 1.04, 1.54, 2.04]
+    assert bars[-1]['kind'] == 'trailing' and bars[-1]['end'] == 4.1
+    assert [s['start'] for s in bars[-1]['slots']] == [2.54, 3.04, 3.54, 4.04]
+    assert all(s['beat'] is None for s in bars[-1]['slots'])
+    assert all(s['end'] <= result.duration for b in bars for s in b['slots'])
+    assert all(s['segment_end'] <= result.duration for b in bars for s in b['slots'] if s['index'] is not None)
+
+
+def test_chart_does_not_invent_four_beats_for_a_short_tail():
+    from chordapp.models import AnalysisResult
+    from chordapp.theory.key import Key
+
+    result = AnalysisResult(source='t', duration=2.06, tempo=120, key=Key.parse('C'), key_confidence=1,
+        segments=[ChordSegment(0, 2.06, Chord.parse('C'))],
+        beat_times=[0, .5, 1, 1.5, 2], downbeats=[0, 2], beats_per_bar=4)
+    bars = result.bars()
+    assert bars[-1]['kind'] == 'trailing'
+    assert len(bars[-1]['slots']) == 1
+    assert bars[-1]['slots'][0]['beat'] is None
+    assert bars[-1]['end'] == 2.06
+
+
+def test_unconfirmed_beat_grid_still_shows_chord_changes():
+    from chordapp.models import AnalysisResult
+    from chordapp.theory.key import Key
+
+    result = AnalysisResult(source='t', duration=4, tempo=120, key=Key.parse('C'), key_confidence=1,
+        segments=[ChordSegment(0, 2, Chord.parse('C')), ChordSegment(2, 4, Chord.parse('G'))],
+        beat_times=[], downbeats=[0, 4], beats_per_bar=4)
+    bar, = result.bars()
+    assert bar['kind'] == 'unconfirmed'
+    assert [slot['chord'] for slot in bar['slots']] == ['C', 'G']
+    assert all(slot['beat'] is None for slot in bar['slots'])
+
+
+def test_chart_keeps_uneven_detected_beats_and_marks_mismatched_meter():
+    from chordapp.models import AnalysisResult
+    from chordapp.theory.key import Key
+
+    result = AnalysisResult(source='t', duration=5, tempo=100, key=Key.parse('C'), key_confidence=1,
+        segments=[ChordSegment(0, 5, Chord.parse('C'))],
+        beat_times=[0, .5, 1.1, 1.7, 2.4, 3, 3.7, 4, 4.3],
+        downbeats=[0, 2.4, 5], beats_per_bar=4)
+    first, second = result.bars()
+    assert first['kind'] == 'complete'
+    assert [slot['start'] for slot in first['slots']] == [0, .5, 1.1, 1.7]
+    assert second['kind'] == 'unconfirmed'
+    assert [slot['start'] for slot in second['slots']] == [2.4, 3, 3.7, 4, 4.3]
+    assert all(slot['beat'] is None for slot in second['slots'])
+
+
+def test_chart_without_downbeats_groups_only_at_detected_beats():
+    from chordapp.models import AnalysisResult
+    from chordapp.theory.key import Key
+
+    result = AnalysisResult(source='t', duration=3, tempo=120, key=Key.parse('C'), key_confidence=1,
+        segments=[ChordSegment(0, 3, Chord.parse('C'))],
+        beat_times=[0, .4, .9, 1.4, 2.1, 2.5], downbeats=[], beats_per_bar=4)
+    bars = result.bars()
+    assert [(bar['start'], bar['end']) for bar in bars] == [(0, 2.1), (2.1, 3)]
+    assert all(bar['kind'] == 'unconfirmed' for bar in bars)
+    assert all(slot['beat'] is None for bar in bars for slot in bar['slots'])
+    result.beat_times = []
+    assert [(bar['start'], bar['end']) for bar in result.bars()] == [(0, 3)]
 
 
 def test_editing_a_middle_slot_splits_the_segment():

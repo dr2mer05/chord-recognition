@@ -98,6 +98,18 @@ const assert = require('node:assert/strict');
  assert.equal(beatDisplay.target,.5); assert(beatDisplay.noDialog);
  assert.deepEqual(beatDisplay.active,[false,true,false,false,false,false,false,false]);
  assert.equal(beatDisplay.barStart,'C');
+ const partial = await page.evaluate(() => {
+  const row = {chord:'C',roman:'I',function:'tonic',substitutions:[]};
+  const slot = (start,end) => ({index:0,chord:'C',roman:'I',start,end,segment_end:4});
+  renderChart([row],state.segments,[
+   {bar:0,kind:'leading',beats_per_bar:4,slots:[slot(0,.1),slot(.1,.5)]},
+   {bar:1,kind:'trailing',beats_per_bar:4,slots:[slot(.5,.56)]}
+  ]);
+  return [...document.querySelectorAll('#chart .measure')].map(m=>({label:m.querySelector('.no').textContent,
+    cells:m.querySelectorAll('.chip').length}));
+ });
+ assert(partial[0].label.includes('도입') && partial[0].cells===2);
+ assert(partial[1].label.includes('끝 구간') && partial[1].cells===1);
  console.log(JSON.stringify({passed:true,viewportWidth:width,meterContract:expectedMeter ? {automatic:expectedMeter,manual:4,restored:expectedMeter} : null,checks:['missing source guidance','real upload and CPU analysis','correction persisted','reload uses cache','video offset and rate','seek and tap mapping','player error','revocation blocks cache','responsive layout'],...first,clock,pageErrors:errors}));
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

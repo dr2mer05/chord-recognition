@@ -205,7 +205,7 @@ def _print_chart(result, bars_per_line: int = 4, slot: int = 7) -> None:
         row = bars[i : i + bars_per_line]
         width = max(len(bar["slots"]) * slot for bar in row)
 
-        print("  " + "".join(f"{bar['bar']:<{width + 3}d}" for bar in row).rstrip())
+        print("  " + "".join(f"{str(bar['bar']) + ('?' if bar.get('kind') != 'complete' else ''):<{width + 3}s}" for bar in row).rstrip())
         cells = []
         for bar in row:
             parts = []
@@ -221,10 +221,12 @@ def _print_chart(result, bars_per_line: int = 4, slot: int = 7) -> None:
 
     counts = {g: sum(1 for s in result.segments if s.grade == g) for g in ("high", "mid", "low")}
     total = max(len(result.segments), 1)
-    print(f"  {len(bars)}마디 · {result.beats_per_bar}박자 · 코드 {len(result.segments)}개 · "
+    print(f"  차트 {len(bars)}구간 · {result.beats_per_bar}박/마디 기준 · 코드 {len(result.segments)}개 · "
           f"확신도 확실 {counts['high']} / 보통(·) {counts['mid']} / 낮음(?) {counts['low']}"
           f"  (평균 {sum(s.certainty for s in result.segments) / total:.2f})")
     print("  '/'는 앞 박에서 이어지는 칸")
+    if any(bar.get('kind') != 'complete' for bar in bars):
+        print("  마디 번호의 '?'는 도입·끝 또는 박 구분이 미확인인 구간")
 
 
 def cmd_subs(args: argparse.Namespace) -> int:
