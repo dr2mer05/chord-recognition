@@ -17,7 +17,7 @@ import numpy as np
 import soundfile as sf
 
 from chordapp.analysis.audio import extract_features
-from chordapp.analysis.beat_tracker import LibrosaPLPTracker
+from chordapp.analysis.beat_tracker import LibrosaPLPTracker, BeatThisTracker
 from chordapp.analysis import audio as audio_module, beat_tracker as beat_tracker_module
 from chordapp import evaluation as evaluation_module
 from chordapp.evaluation import beat_f_measure, bar_interval_f_measure, tempo_error
@@ -31,13 +31,14 @@ def sha256(path):
     return h.hexdigest()
 
 
-def evaluate(directory: Path, tracker_name: str):
+def evaluate(directory: Path, tracker_name: str, checkpoint: str | None = None):
     selection = json.loads((directory / 'selection.json').read_text())
     files = selection['files']
     if not files or len(files) != len(set(files)):
         raise ValueError('평가 파일 목록이 비었거나 중복됩니다.')
     rows = []
-    tracker = None if tracker_name == 'librosa' else LibrosaPLPTracker()
+    tracker = (None if tracker_name == 'librosa' else LibrosaPLPTracker() if tracker_name == 'plp'
+               else BeatThisTracker(device='cpu', postprocess='model', checkpoint_path=checkpoint or 'final0'))
     for name in files:
         if Path(name).name != name or not name.endswith('_mic.wav'):
             raise ValueError('평가 대상 파일명이 올바르지 않습니다.')
@@ -57,14 +58,15 @@ def evaluate(directory: Path, tracker_name: str):
         started = time.perf_counter()
         features = extract_features(str(audio), tracker=tracker)
         if tracker is not None and (features.beat_tracker_fallback or features.beat_source != tracker.name):
-            raise RuntimeError(f'{name}: 후보 추적기 실행 실패')
+            raise RuntimeError(f'{name}: 후보 추적기 실행 실패 ({features.beat_tracker_fallback}, {features.beat_source})')
         estimated_beats = np.asarray(features.beat_times, dtype=float)
         indices = np.asarray(features.downbeat_indices, dtype=int)
         estimated_downbeats = estimated_beats[indices[(indices >= 0) & (indices < len(estimated_beats))]]
+        estimate_bpm = float(features.tempo)
         rows.append({'track': name, 'audio_sha256': sha256(audio), 'annotation_sha256': sha256(annotation),
-                     'reference_bpm': tempo, 'estimate_bpm': float(features.tempo),
+                     'reference_bpm': tempo, 'estimate_bpm': estimate_bpm,
                      'runtime_seconds': round(time.perf_counter() - started, 3),
-                     'tempo': tempo_error(float(tempo), float(features.tempo)),
+                     'tempo': tempo_error(float(tempo), estimate_bpm),
                      'beats': beat_f_measure(reference_beats, estimated_beats),
                      'downbeats': beat_f_measure(reference_downbeats, estimated_downbeats),
                      'bars': bar_interval_f_measure(reference_downbeats, estimated_downbeats)})
@@ -74,6 +76,8 @@ def evaluate(directory: Path, tracker_name: str):
     return {'dataset': 'GuitarSet external reference (not user-verified official set)',
             'source': 'https://zenodo.org/records/3371780', 'license': 'CC BY 4.0',
             'selection': selection['description'], 'tracker': tracker_name,
+            'training_overlap_warning': 'Beat This 학습 데이터에 GuitarSet이 포함되어 독립 검증이 아님' if tracker_name == 'beat-this' else None,
+            'checkpoint_sha256': sha256(Path(checkpoint)) if checkpoint else None,
             'tolerance_seconds': .07, 'reference_meter_provided': False,
             'environment': {'python': platform.python_version(), 'numpy': version('numpy'),
                             'librosa': version('librosa'), 'scipy': version('scipy'),
@@ -90,10 +94,11 @@ def evaluate(directory: Path, tracker_name: str):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dir', required=True, type=Path)
-    parser.add_argument('--tracker', choices=('librosa', 'plp'), required=True)
+    parser.add_argument('--tracker', choices=('librosa', 'plp', 'beat-this'), required=True)
+    parser.add_argument('--checkpoint')
     parser.add_argument('--out', required=True, type=Path)
     args = parser.parse_args()
-    result = evaluate(args.dir, args.tracker)
+    result = evaluate(args.dir, args.tracker, args.checkpoint)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(json.dumps(result['summary'], ensure_ascii=False))
