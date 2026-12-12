@@ -1,7 +1,9 @@
-# Python 3.10 이상. beat_this가 3.10+ 문법을 쓴다 (3.9에서는 librosa로 폴백).
+# Python 3.11 권장. beat_this가 3.10+ 문법을 쓰고 (3.9에서는 librosa로 폴백),
+# yt-dlp가 3.10 지원을 종료 예고했다. 3.10 → 3.11 전환 때 eval·beateval 결과가
+# 완전히 같았다.
 #
-#   py -3.10 -m venv .venv
-#   .venv\Scripts\pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
+#   py -3.11 -m venv .venv
+#   .venv\Scripts\pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu121
 #   .venv\Scripts\pip install -r requirements.txt
 
 # --- 코어 (화성학 엔진만 쓸 거면 이것도 필요 없다: theory/는 표준 라이브러리만 사용) ---

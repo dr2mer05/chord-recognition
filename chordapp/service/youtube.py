@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,9 +30,11 @@ from typing import Any, Dict, List, Optional, Protocol
 ENABLE_AUDIO_ENV = "CHORDAPP_ENABLE_YTDLP"
 API_KEY_ENV = "YOUTUBE_API_KEY"
 
-# yt-dlp가 시도할 유튜브 player client 목록. 유튜브가 추출을 막는 방식이
-# 계속 바뀌므로 여러 개를 넘겨 둔다. 추출이 깨지면 여기부터 손보면 된다.
-PLAYER_CLIENTS = "android,ios,tv,web"
+# yt-dlp가 시도할 유튜브 player client 목록. None이면 yt-dlp 기본값을 쓴다.
+# 예전엔 "android,ios,tv,web"을 강제했는데, 2026-12에 이 조합이 전부 막혀
+# "The page needs to be reloaded"로 실패했다. yt-dlp 기본값은 막히는 대로
+# 업데이트에서 바뀌므로, 고정하지 말고 yt-dlp를 최신으로 유지하는 편이 낫다.
+PLAYER_CLIENTS: Optional[str] = None
 
 _API_BASE = "https://www.googleapis.com/youtube/v3"
 
@@ -384,16 +387,29 @@ class YtDlpProvider:
 
     @property
     def binary(self) -> Optional[str]:
+        # 서버를 돌리는 파이썬(.venv) 옆의 yt-dlp를 먼저 쓴다. venv를 활성화하지
+        # 않고 실행하면 PATH에는 옛 시스템 파이썬(3.9)의 yt-dlp가 잡히는데,
+        # 그건 업데이트가 끊겨 유튜브 추출이 실패한다.
+        scripts = Path(sys.executable).parent
+        for name in ("yt-dlp.exe", "yt-dlp"):
+            candidate = scripts / name
+            if candidate.is_file():
+                return str(candidate)
         return shutil.which("yt-dlp")
 
     def _command(self, video_id: str, dest_dir: Path) -> List[str]:
         template = str(dest_dir / f"{video_id}.%(ext)s")
         command = [
             self.binary or "yt-dlp", "--no-playlist", "--quiet", "--no-warnings",
-            # 여러 player client를 함께 넘긴다. 유튜브가 추출 경로를 자주 막는데
-            # 클라이언트마다 막히는 시점이 달라서, 하나가 죽어도 다른 게 산다.
-            # (기본 web 클라이언트는 "The page needs to be reloaded"로 실패했다.)
-            "--extractor-args", f"youtube:player_client={PLAYER_CLIENTS}",
+        ]
+        if PLAYER_CLIENTS:
+            command += ["--extractor-args", f"youtube:player_client={PLAYER_CLIENTS}"]
+        # 유튜브 서명 해독에 JS 런타임이 필요하다. yt-dlp는 deno만 자동으로 찾으므로
+        # 설치된 node가 있으면 명시해 준다. 없으면 일부 포맷만 받을 수 있다.
+        node = shutil.which("node")
+        if node:
+            command += ["--js-runtimes", f"node:{node}"]
+        command += [
             # audio-only DASH 포맷은 PO 토큰으로 막혀 있는 경우가 많다.
             # 그때는 오디오가 들어 있는 통짜 mp4(포맷 18)로 폴백한다 — 어차피
             # 오디오만 뽑아 쓰므로 영상 트랙이 붙어 오는 건 대역폭 낭비일 뿐이다.

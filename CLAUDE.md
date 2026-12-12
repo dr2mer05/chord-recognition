@@ -5,8 +5,10 @@
 
 ## 실행
 
-**반드시 `.venv`의 파이썬을 쓴다.** 비트 추적기(beat_this)가 Python 3.10을
-요구해서 시스템 파이썬으로는 정확도가 떨어진다.
+**반드시 `.venv`의 파이썬(3.11)을 쓴다.** 비트 추적기(beat_this)가 3.10 이상을
+요구해서 시스템 파이썬(3.9)으로는 정확도가 떨어진다. yt-dlp도 `.venv` 안의 것을
+쓴다 — PATH에 잡히는 3.9 쪽 yt-dlp는 업데이트가 끊겨 유튜브에서 막힌다.
+유튜브 추출이 깨지면 먼저 `.venv\Scripts\python.exe -m pip install -U yt-dlp`.
 
 ```bash
 cd "C:\Users\dr2me\OneDrive\바탕 화면\claude\chord-app"
@@ -62,7 +64,7 @@ cd "C:\Users\dr2me\OneDrive\바탕 화면\claude\chord-app"
 
 ## 현재 상태
 
-- 테스트 196개 통과
+- 테스트 197개 통과
 - 합성 벤치마크: root/triad/seventh/tension 모두 99.6%
 - 비트: F-measure 99%, 템포 배수 오류 0/16, 다운비트 F 89%
 - 남은 실패 2건은 합성 음원 자체의 결함(정답이 음향적으로 구별 불가)이라
