@@ -8,7 +8,9 @@
 **반드시 `.venv`의 파이썬(3.11)을 쓴다.** 비트 추적기(beat_this)가 3.10 이상을
 요구해서 시스템 파이썬(3.9)으로는 정확도가 떨어진다. yt-dlp도 `.venv` 안의 것을
 쓴다 — PATH에 잡히는 3.9 쪽 yt-dlp는 업데이트가 끊겨 유튜브에서 막힌다.
-유튜브 추출이 깨지면 먼저 `.venv\Scripts\python.exe -m pip install -U yt-dlp`.
+유튜브 추출이 깨지면 먼저 `.venv\Scripts\python.exe -m pip install -U yt-dlp yt-dlp-ejs`.
+작업 스케줄러 "chordapp yt-dlp 업데이트"가 매주 월 04:17·로그인 때 이걸 자동으로
+한다 (`scripts/update_ytdlp.ps1`, 로그 `data\ytdlp-update.log`).
 
 ```bash
 cd "C:\Users\dr2me\OneDrive\바탕 화면\claude\chord-app"
