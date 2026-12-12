@@ -132,6 +132,7 @@ def test_ytdlp_provider_needs_the_binary_even_when_enabled(tmp_path, monkeypatch
     monkeypatch.setattr("shutil.which", lambda name: None)
     # venv 옆의 yt-dlp도 없는 상황으로 만든다
     monkeypatch.setattr("sys.executable", str(tmp_path / "python.exe"))
+    monkeypatch.setattr("chordapp.service.youtube.YTDLP_VENV", tmp_path / "none")
     provider = YtDlpProvider()
     assert provider.enabled is False
     with pytest.raises(AudioFetchDisabled, match="yt-dlp"):

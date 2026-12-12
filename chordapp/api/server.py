@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -40,6 +40,29 @@ ALLOWED_SUFFIXES = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aiff", ".aif"}
 MAX_UPLOAD_BYTES = 40 * 1024 * 1024
 
 app = FastAPI(title="코드 인식 & 대체 코드 추천", version="0.1.0")
+
+ERROR_LOG = DATA_DIR / "server-error.log"
+
+
+@app.exception_handler(Exception)
+async def _log_unhandled(request: Request, exc: Exception) -> JSONResponse:
+    """처리 못 한 예외의 traceback을 파일에 남긴다.
+
+    서버는 로그인 때 숨은 창에서 뜨므로 콘솔 출력은 아무도 못 본다. 화면에는
+    "요청 실패 (500)"만 보이니, 원인을 알려면 파일이 있어야 한다.
+    """
+    import datetime
+    import traceback
+
+    try:
+        DATA_DIR.mkdir(exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        with ERROR_LOG.open("a", encoding="utf-8") as fh:
+            fh.write(f"[{stamp}] {request.method} {request.url.path}\n{text}\n")
+    except OSError:
+        pass
+    return JSONResponse({"detail": f"서버 오류: {type(exc).__name__}: {exc}"}, status_code=500)
 
 
 def _build_service() -> ChordService:

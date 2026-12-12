@@ -23,6 +23,11 @@ cd "C:\Users\dr2me\OneDrive\바탕 화면\claude\chord-app"
 서버는 **로그인할 때 자동으로 뜬다** — 시작프로그램 폴더의 `chordapp 서버.lnk`.
 죽으면 5초 뒤 스스로 다시 시작한다. 이미 떠 있는지 먼저 확인하고, 중복 기동하지 말 것.
 
+**재시작은 `scripts\restart_server.ps1`로만 한다.** `--reload`라 작업 프로세스
+(spawn_main)가 따로 있고, 부모만 죽이면 고아가 되어 포트 8000을 계속 쥔다.
+그러면 새 서버는 못 뜨고 요청은 옛 코드가 받는다 (500, "재시작이 안 먹힘").
+처리 못 한 서버 예외는 `data\server-error.log`에 traceback이 남는다.
+
 ## 사용 환경 (중요)
 
 사용자는 **태블릿에서 Remote Control로** 이 세션을 쓴다. 컴퓨터는 다른 사람이

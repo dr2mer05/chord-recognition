@@ -36,7 +36,10 @@ API_KEY_ENV = "YOUTUBE_API_KEY"
 # 업데이트에서 바뀌므로, 고정하지 말고 yt-dlp를 최신으로 유지하는 편이 낫다.
 PLAYER_CLIENTS: Optional[str] = None
 
-_API_BASE = "https://www.googleapis.com/youtube/v3"
+# yt-dlp 전용 가상환경 (scripts/update_ytdlp.ps1이 만들고 업데이트한다)
+YTDLP_VENV = Path(__file__).resolve().parents[2] / ".venv-ytdlp"
+
+_API_BASE ="https://www.googleapis.com/youtube/v3"
 
 # 11자 영상 ID. URL 형태가 여럿이라 정규식 하나로 뭉개지 않고 파싱해서 뽑는다.
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -387,14 +390,17 @@ class YtDlpProvider:
 
     @property
     def binary(self) -> Optional[str]:
-        # 서버를 돌리는 파이썬(.venv) 옆의 yt-dlp를 먼저 쓴다. venv를 활성화하지
-        # 않고 실행하면 PATH에는 옛 시스템 파이썬(3.9)의 yt-dlp가 잡히는데,
-        # 그건 업데이트가 끊겨 유튜브 추출이 실패한다.
-        scripts = Path(sys.executable).parent
-        for name in ("yt-dlp.exe", "yt-dlp"):
-            candidate = scripts / name
-            if candidate.is_file():
-                return str(candidate)
+        # 1순위: 전용 환경 .venv-ytdlp. yt-dlp는 유튜브 때문에 자주 업데이트해야
+        #   하는데, 서버의 .venv에서 올리면 공용 라이브러리(requests 등)까지 바뀌어
+        #   실행 중인 서버가 500을 냈다. 따로 두면 서버를 건드리지 않는다.
+        # 2순위: 서버를 돌리는 파이썬 옆. venv를 활성화하지 않고 실행하면 PATH에는
+        #   옛 시스템 파이썬(3.9)의 yt-dlp가 잡히는데, 업데이트가 끊겨 실패한다.
+        dirs = [YTDLP_VENV / "Scripts", YTDLP_VENV / "bin", Path(sys.executable).parent]
+        for directory in dirs:
+            for name in ("yt-dlp.exe", "yt-dlp"):
+                candidate = directory / name
+                if candidate.is_file():
+                    return str(candidate)
         return shutil.which("yt-dlp")
 
     def _command(self, video_id: str, dest_dir: Path) -> List[str]:
